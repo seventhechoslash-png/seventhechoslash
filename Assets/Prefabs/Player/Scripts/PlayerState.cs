@@ -18,6 +18,7 @@ public class PlayerState : MonoBehaviour
 
     // ── Combat State ───────────────────────────────────────────────────────
     public bool isAttacking;
+    public bool isHorizontalAttacking; // true ONLY for F / Attack / SitAttack states
     public bool isVerticalAttacking;
     public bool isVerticalAttackHolding;
     public bool isBlocking;

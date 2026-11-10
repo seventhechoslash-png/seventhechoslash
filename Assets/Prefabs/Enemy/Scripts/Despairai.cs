@@ -5,20 +5,18 @@
 //  sight, melee attacks in range, reacts to parries.
 //
 //  BLOCK SYSTEM:
-//  - Regular hits roll an 80 % chance to block.
+//  - Regular hits roll a 90 % chance to block.
 //  - Parry counter routes through TakeParryCounter() and is
 //    NEVER subject to the block roll — it always lands.
-//  - While blocking: hold position, play "Block" animation.
 //  - Hits that land DURING the block animation are fully absorbed.
-//  - Block has a cooldown so consecutive hits are not all blocked.
 //
-//  IMPORTANT CHANGE vs the previous version:
-//  The old script measured distances from graphics.position but
-//  drew gizmos from transform.position + graphicsOffset. Those are
-//  two different points, so the gizmos did not show what the AI
-//  actually used. graphicsOffsetX/Y are GONE. Everything - logic
-//  and gizmos alike - now measures from OriginX()/OriginY(), the
-//  collider centre. What you see is what the AI uses.
+//  ANCHORING (anti-push)  — NEW:
+//  - Heavy body mass, so the player cannot shove Despair around.
+//  - Horizontal position is FROZEN whenever Despair is not
+//    deliberately walking or being knocked back, so running, dashing
+//    or sliding into it moves nothing.
+//  - Upward speed is clamped while grounded, so a sliding player
+//    cannot pop Despair into the air.
 //
 //  SETUP:
 //    1. Add to Despair ROOT GameObject.
@@ -57,7 +55,7 @@ public class DespairAI : MonoBehaviour
     public float detectionRange = 9f;
     [Tooltip("Vertical tolerance for spotting. Absolute - above or below.")]
     public float maxVerticalDetection = 3f;
-    [Tooltip("Once aggroed it chases until the player is FARTHER than this.\nKeep well above detectionRange or aggro flickers at the boundary.")]
+    [Tooltip("Once aggroed it chases until the player is FARTHER than this.")]
     public float loseAggroRange = 18f;
     [Tooltip("Seconds it keeps hunting after the player leaves loseAggroRange.")]
     public float aggroMemoryDuration = 5f;
@@ -72,12 +70,10 @@ public class DespairAI : MonoBehaviour
     public float attackRange    = 2.5f;
     public float attackCooldown = 1.2f;
     public float attackDamage   = 10f;
-    [Tooltip("Vertical reach, ABSOLUTE - blocks swings at a player far above OR below.")]
+    [Tooltip("Vertical reach, ABSOLUTE.")]
     public float maxVerticalAttackDistance = 2.0f;
     public float attackAnimDuration = 0.8f;
-    [Tooltip("Delay before damage lands, as a fraction of the attack anim.\nIGNORED when useAnimationEventForDamage is ON.")]
     [Range(0f, 1f)] public float damageTimingFraction = 0.5f;
-    [Tooltip("ON  = damage fires from an Animation Event calling DealMeleeDamage() (survives retiming).\nOFF = damage fires on a timer at damageTimingFraction.")]
     public bool useAnimationEventForDamage = false;
 
     [Header("Health")]
@@ -91,32 +87,34 @@ public class DespairAI : MonoBehaviour
 
     [Header("Parry Knockback (parry only)")]
     public float parryKnockbackForce = 8f;
-    [Tooltip("MUST match the DespairKnockback clip length = frameCount / sampleRate.")]
+    [Tooltip("MUST match the DespairKnockback clip length.")]
     public float parryKnockbackDuration = 0.47f;
     public bool  playParryKnockbackAnim = true;
 
-    // ── BLOCK SYSTEM ──────────────────────────────────────────
-    // Regular player attacks roll blockChance to be blocked.
-    // PARRY attacks are routed through TakeParryCounter() and
-    // bypass this system entirely — they always deal full damage.
     [Header("Guard / Block")]
     [Range(0f, 1f)]
-    [Tooltip("0 = never blocks, 1 = blocks every hit. Default 0.8 = 80 %.")]
-    public float blockChance = 0.80f;
-
-    [Tooltip("How long the block animation plays before Despair returns to normal.\nMatch this to your Block clip length.")]
+    [Tooltip("0 = never blocks, 1 = blocks every hit. 0.9 = 90%.")]
+    public float blockChance = 0.90f;
+    [Tooltip("How long the block animation plays. Match to your Block clip length.")]
     public float blockAnimDuration = 0.5f;
+    [Tooltip("Minimum gap between blocks. Keep very short so fast attacks can still be blocked.")]
+    public float blockCooldown = 0.1f;
 
-    [Tooltip("Seconds after a successful block before Despair can block again.\nSet to ~0.3 to match player attack speed.")]
-    public float blockCooldown = 0.3f;
-    // ─────────────────────────────────────────────────────────
+    [Header("Body / Anchoring (anti-push)")]
+    [Tooltip("Rigidbody mass. High = the player cannot shove Despair.\nOverrides the Rigidbody2D mass at startup.")]
+    public float bodyMass = 100f;
+    [Tooltip("Freeze horizontal position whenever Despair is not walking or in knockback.")]
+    public bool anchorWhenStill = true;
+    [Tooltip("While grounded, cap upward speed so a sliding player cannot lift Despair.")]
+    public bool clampLaunch = true;
+    [Tooltip("Upward speed above this, while grounded and not in knockback, is cancelled.")]
+    public float maxUpwardSpeedOnGround = 0.5f;
+    [Tooltip("How far below the feet counts as 'grounded' for the launch clamp.")]
+    public float groundProbeDistance = 0.15f;
 
     [Header("Debug")]
-    [Tooltip("Logs aggro changes.")]
     public bool logAggro = false;
-    [Tooltip("Live on-screen readout of dx / dy against the attack thresholds.")]
     public bool showRangeDebug = true;
-    [Tooltip("Prints the same numbers to the CONSOLE every logInterval seconds.\nUse this if the on-screen text is not visible.")]
     public bool logRangeToConsole = true;
     public float logInterval = 0.5f;
 
@@ -124,7 +122,7 @@ public class DespairAI : MonoBehaviour
     private static readonly int AnimWalk      = Animator.StringToHash("walk");
     private static readonly int AnimAttack    = Animator.StringToHash("attack");
     private static readonly int AnimKnockback = Animator.StringToHash("knockback");
-    private static readonly int AnimBlock     = Animator.StringToHash("isBlocking"); // Bool
+    private static readonly int AnimBlock     = Animator.StringToHash("isBlocking");
 
     // ── State ──
     private float currentHealth;
@@ -146,6 +144,9 @@ public class DespairAI : MonoBehaviour
     private float blockAnimRemaining;
     private float blockCooldownRemaining;
 
+    // ── Anchor state ──
+    private bool wantsX;   // true on frames where Despair is deliberately walking
+
     // ═════════════════════════════════════════════════════════
     //  ONE MEASUREMENT ORIGIN
     // ═════════════════════════════════════════════════════════
@@ -158,6 +159,12 @@ public class DespairAI : MonoBehaviour
     {
         rb  = GetComponent<Rigidbody2D>();
         col = GetComponent<CapsuleCollider2D>();
+
+        if (rb != null)
+        {
+            rb.useAutoMass = false;
+            rb.mass        = bodyMass;
+        }
 
         Transform g = transform.Find("Graphics");
         if (g != null)
@@ -192,6 +199,8 @@ public class DespairAI : MonoBehaviour
     {
         if (isDead) return;
 
+        wantsX = false;   // set true below only on frames Despair deliberately walks
+
         // ── Cooldown tickers – always run regardless of state ──
         attackCooldownRemaining = Mathf.Max(0f, attackCooldownRemaining - Time.deltaTime);
         blockCooldownRemaining  = Mathf.Max(0f, blockCooldownRemaining  - Time.deltaTime);
@@ -212,7 +221,6 @@ public class DespairAI : MonoBehaviour
                 isBlocking = false;
                 if (anim != null) anim.SetBool(AnimBlock, false);
             }
-            // Freeze horizontal movement for the block duration
             rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
             return;
         }
@@ -248,6 +256,43 @@ public class DespairAI : MonoBehaviour
         }
 
         Patrol();
+    }
+
+    // ─────────────────────────────────────────────────────────
+    //  ANCHOR  –  applied after Update so the flag is final
+    // ─────────────────────────────────────────────────────────
+    private void LateUpdate()
+    {
+        if (isDead || rb == null || !anchorWhenStill) return;
+
+        bool free = wantsX || knockbackRemaining > 0f;
+        SetAnchored(!free);
+
+        // Standing still means standing still: kill any leftover drift.
+        if (!free && Mathf.Abs(rb.linearVelocity.x) > 0.001f)
+            rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+    }
+
+    private void SetAnchored(bool anchored)
+    {
+        if (!anchorWhenStill || rb == null) return;
+
+        rb.constraints = anchored
+            ? RigidbodyConstraints2D.FreezeRotation | RigidbodyConstraints2D.FreezePositionX
+            : RigidbodyConstraints2D.FreezeRotation;
+    }
+
+    private void FixedUpdate()
+    {
+        if (isDead || !clampLaunch || rb == null || col == null) return;
+        if (knockbackRemaining > 0f) return;
+        if (rb.linearVelocity.y <= maxUpwardSpeedOnGround) return;
+
+        // Only cancel upward speed while standing on the ground.
+        Bounds b = col.bounds;
+        Vector2 origin = new Vector2(b.center.x, b.min.y + 0.05f);
+        if (Physics2D.Raycast(origin, Vector2.down, 0.05f + groundProbeDistance, groundLayer))
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
     }
 
     // ─────────────────────────────────────────────────────────
@@ -315,6 +360,8 @@ public class DespairAI : MonoBehaviour
             return;
         }
 
+        wantsX = true;
+        SetAnchored(false);   // free X now so this frame's velocity takes effect
         rb.linearVelocity = new Vector2(dir * chaseSpeed, rb.linearVelocity.y);
         if (anim != null) anim.SetBool(AnimWalk, true);
     }
@@ -333,6 +380,8 @@ public class DespairAI : MonoBehaviour
         if (!GroundAhead(facingDir)) facingDir = -facingDir;
         if (WallAhead(facingDir))    facingDir = -facingDir;
 
+        wantsX = true;
+        SetAnchored(false);
         rb.linearVelocity = new Vector2(facingDir * walkSpeed, rb.linearVelocity.y);
         Flip(facingDir);
         if (anim != null) anim.SetBool(AnimWalk, true);
@@ -410,41 +459,37 @@ public class DespairAI : MonoBehaviour
     //  TAKE DAMAGE
     // ─────────────────────────────────────────────────────────
 
-    // Called by KatanaHitbox (via DespairHealth routing) for regular swings.
+    // Called by KatanaHitbox for regular swings.
     public void TakeDamage(EnemyDeathEffect.CutType cutType)
     {
         TakeDamage(katanaDamage, player != null ? player.position : transform.position);
     }
 
-    // Core damage handler. Includes the 80 % block roll.
+    // Core damage handler. Includes the 90% block roll.
     // NOTE: TakeParryCounter() never calls this — parry ALWAYS lands.
     public void TakeDamage(float amount, Vector3 sourcePosition)
     {
         if (isDead) return;
 
-        // ── ACTIVE BLOCK — absorb hit completely ──────────────
-        // Any attack that lands while the block animation is still
-        // playing is fully absorbed. No damage, no knockback.
-        // Parry bypasses this entirely via TakeParryCounter().
+        // Any hit landing while the block animation plays is fully absorbed.
         if (isBlocking) return;
-        // ─────────────────────────────────────────────────────
 
         AlertToPlayer();
 
         // ── BLOCK ROLL ────────────────────────────────────────
-        // Conditions for a valid block attempt:
-        //   • Not currently in knockback stun
-        //   • Not mid-attack (can't guard while swinging)
-        //   • Block cooldown has expired
-if (blockCooldownRemaining <= 0f &&
-    Random.value < blockChance)
-
+        // Conditions: block cooldown expired + the dice roll.
+        // (knockback and isAttacking are deliberately NOT checked.)
+        if (blockCooldownRemaining <= 0f &&
+            Random.value < blockChance)
         {
             isBlocking             = true;
             blockAnimRemaining     = blockAnimDuration;
             blockCooldownRemaining = blockCooldown;
 
-            // Freeze and face the attacker
+            // Cancel own attack and face the attacker
+            isAttacking         = false;
+            attackAnimRemaining = 0f;
+
             rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
             int faceDir = transform.position.x > sourcePosition.x ? -1 : 1;
             Flip(faceDir);
@@ -462,6 +507,8 @@ if (blockCooldownRemaining <= 0f &&
 
         currentHealth -= amount;
 
+        // Knockback needs X free.
+        SetAnchored(false);
         float kbDir = transform.position.x > sourcePosition.x ? 1f : -1f;
         rb.linearVelocity  = new Vector2(kbDir * knockbackForce, rb.linearVelocity.y);
         knockbackRemaining = knockbackDuration;
@@ -469,8 +516,7 @@ if (blockCooldownRemaining <= 0f &&
         if (currentHealth <= 0f) Die();
     }
 
-    // Called by KatanaHitbox for PARRY counters only.
-    // Skips the block roll entirely — parry ALWAYS lands.
+    // Called for PARRY counters only. Skips the block roll — always lands.
     public void TakeParryCounter(float amount, Vector3 sourcePosition)
     {
         if (isDead) return;
@@ -488,6 +534,7 @@ if (blockCooldownRemaining <= 0f &&
 
         currentHealth -= amount;
 
+        SetAnchored(false);
         float kbDir = transform.position.x > sourcePosition.x ? 1f : -1f;
         rb.linearVelocity  = new Vector2(kbDir * parryKnockbackForce, rb.linearVelocity.y);
         knockbackRemaining = parryKnockbackDuration;
@@ -513,6 +560,7 @@ if (blockCooldownRemaining <= 0f &&
         isDead = true;
 
         rb.linearVelocity = Vector2.zero;
+        rb.constraints    = RigidbodyConstraints2D.FreezeRotation;
         rb.bodyType       = RigidbodyType2D.Kinematic;
         if (col != null) col.enabled = false;
 
