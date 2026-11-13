@@ -4,12 +4,22 @@
 //  A hanging stone that cycles:
 //
 //     HOLD (open, slide-only gap) -> TELEGRAPH (tremble)
-//        -> SLAM (fast) -> IMPACT (shake down/up + dust + cam shake)
+//        -> SLAM (fast) -> IMPACT (shake + dust + camera quake)
 //        -> RISE (slow) -> back to HOLD
 //
 //  The position where you PLACE the stone in the scene is its OPEN
 //  position. The script finds the ground below it (Ground layer) and
 //  slams down until the stone's bottom touches it.
+//
+//  CRUSHING
+//    • PLAYER caught underneath during the slam takes crushDamage.
+//    • Any ENEMY (Despair / Stalker / Prowler) caught between the stone
+//      and the ground when it smashes down DIES IMMEDIATELY.
+//
+//  CAMERA GROUND SHAKE
+//    On impact the camera kicks down then springs up (GroundShake.cs) -
+//    but ONLY if the stone is inside the camera's view. Off-screen
+//    stones shake nothing.
 //
 //  GAP DESIGN
 //    Open gap = distance from the stone's bottom to the ground when open.
@@ -18,20 +28,20 @@
 //    The Scene view shows the gap size as a label (select the stone).
 //
 //  SETUP
-//    1. Root: this script + a NON-trigger collider (BoxCollider2D on the
-//       body is ideal; a collider on a child also works).
-//    2. Optional child "Visual" with the SpriteRenderer. Drag it into the
+//    1. Root: this script + a NON-trigger collider.
+//    2. Optional child "Visual" with the SpriteRenderer, dragged into the
 //       Visual slot so only the sprite shakes, not the collider.
-//    3. Set Ground Layer (auto-fills to "Ground" if left empty).
-//    4. The script adds a kinematic Rigidbody2D by itself.
+//    3. Ground Layer (auto-fills to "Ground" if left empty).
+//    4. Add GroundShake.cs to the project (no scene setup needed).
 //
 //  NOTES
-//    • Moves by velocity so physics can carry/push the player.
-//    • Damage goes through PlayerHealth.TakeDamage, which checks guard
-//      first - a blocking player registers a block, not a crush.
+//    • Moves by velocity so physics can carry/push bodies.
+//    • Player damage goes through PlayerHealth.TakeDamage, which checks
+//      guard first - a blocking player registers a block, not a crush.
 //    • Never touches gravityScale.
 // ============================================================
 using UnityEngine;
+using System.Collections.Generic;
 
 public class SharpStoneCrusher : MonoBehaviour
 {
@@ -58,7 +68,7 @@ public class SharpStoneCrusher : MonoBehaviour
     [Tooltip("Max tremble distance just before the slam.")]
     public float trembleAmount = 0.05f;
 
-    [Header("Impact Shake")]
+    [Header("Impact Shake (the stone itself)")]
     [Tooltip("Visual shake size on impact (units).")]
     public float shakeDepth = 0.2f;
     [Tooltip("Shake oscillations per second.")]
@@ -68,17 +78,42 @@ public class SharpStoneCrusher : MonoBehaviour
     [Tooltip("Small rebound hop of the whole stone after it lands.")]
     public float reboundHeight = 0.08f;
 
+    [Header("Camera Ground Shake (only when the stone is on screen)")]
+    public bool cameraGroundShake = true;
+    [Tooltip("How far the view kicks, in world units. 0.2-0.5 is a strong quake.")]
+    public float camShakeAmplitude = 0.35f;
+    [Tooltip("How long the quake lasts.")]
+    public float camShakeDuration = 0.6f;
+    [Tooltip("Down-and-up oscillations per second.")]
+    public float camShakeFrequency = 11f;
+    [Tooltip("Counts the stone as on screen up to this far outside the view (units).\n0 = it must be actually visible.")]
+    public float visibleMargin = 0f;
+    [Tooltip("Also call your old CameraShake.Instance.Shake. Leave OFF - it would stack with the quake.")]
+    public bool useLegacyCameraShake = false;
+    public float cameraShakeFirst = 0.2f;
+    public float cameraShakeSecond = 0.35f;
+
     [Header("Impact Extras (optional)")]
     public GameObject dustPrefab;
     public AudioClip impactSound;
     [Range(0f, 1f)] public float impactVolume = 1f;
-    [Tooltip("Passed to CameraShake.Instance.Shake(first, second).\nCheck your CameraShake signature to see which is duration and which is strength.")]
-    public float cameraShakeFirst = 0.2f;
-    public float cameraShakeSecond = 0.35f;
 
-    [Header("Damage")]
+    [Header("Damage - player")]
     public bool dealsDamage = true;
     public int crushDamage = 20;
+
+    [Header("Damage - enemies (instant kill)")]
+    [Tooltip("Despair, Stalker and Prowler caught under the stone when it smashes down die at once.")]
+    public bool crushKillsEnemies = true;
+    [Tooltip("Which death animation a crushed enemy plays.")]
+    public EnemyDeathEffect.CutType crushCutType = EnemyDeathEffect.CutType.Vertical;
+    [Tooltip("Damage dealt to a crushed enemy. Far above any health pool = instant death.")]
+    public float enemyKillDamage = 99999f;
+    [Tooltip("Seconds after landing during which a body still under the stone is crushed.")]
+    public float crushGraceAfterImpact = 0.25f;
+
+    [Header("Debug")]
+    public bool logEvents = true;
 
     [Header("Visual (optional)")]
     [Tooltip("Child with the SpriteRenderer. Only this shakes.")]
@@ -93,6 +128,7 @@ public class SharpStoneCrusher : MonoBehaviour
     private float timer;
     private bool initialised;
     private bool hitThisSlam;
+    private readonly HashSet<GameObject> crushed = new HashSet<GameObject>();
 
     private Vector2 startPos;
     private float openY;
@@ -212,6 +248,9 @@ public class SharpStoneCrusher : MonoBehaviour
                                         osc * shakeDepth * sDecay);
                 }
 
+                // Anything still under the stone just after it lands is crushed.
+                if (timer < crushGraceAfterImpact) SweepCrush();
+
                 if (timer >= restOnGround) GoTo(Phase.Rise);
                 break;
             }
@@ -243,15 +282,19 @@ public class SharpStoneCrusher : MonoBehaviour
     {
         phase = next;
         timer = 0f;
-        if (next == Phase.Slam) hitThisSlam = false;
+
+        if (next == Phase.Slam)
+        {
+            hitThisSlam = false;
+            crushed.Clear();
+        }
     }
 
     // ─────────────────────────────────────────────────────────
     private void DoImpact()
     {
-        Vector3 bottom = col != null
-            ? new Vector3(col.bounds.center.x, col.bounds.min.y, 0f)
-            : transform.position;
+        Bounds b = col != null ? col.bounds : new Bounds(transform.position, Vector3.one * 2f);
+        Vector3 bottom = new Vector3(b.center.x, b.min.y, 0f);
 
         if (dustPrefab != null)
         {
@@ -262,26 +305,118 @@ public class SharpStoneCrusher : MonoBehaviour
         if (impactSound != null)
             AudioSource.PlayClipAtPoint(impactSound, bottom, impactVolume);
 
-        if (CameraShake.Instance != null)
+        // Earthquake: the view kicks down then up - only when the stone is on screen.
+        if (cameraGroundShake)
+        {
+            bool shook = GroundShake.ShakeIfVisible(b, camShakeAmplitude, camShakeDuration,
+                                                    camShakeFrequency, visibleMargin);
+            if (logEvents)
+                Debug.Log(shook
+                    ? $"[SharpStone] {name} impact - camera quake (on screen)"
+                    : $"[SharpStone] {name} impact - off screen, no quake");
+        }
+
+        if (useLegacyCameraShake && CameraShake.Instance != null)
             CameraShake.Instance.Shake(cameraShakeFirst, cameraShakeSecond);
     }
 
     // ─────────────────────────────────────────────────────────
-    //  DAMAGE  -  only while the stone is slamming down
+    //  CRUSHING  -  only during the slam and just after landing
     // ─────────────────────────────────────────────────────────
-    private void OnCollisionStay2D(Collision2D c) => TryCrush(c);
-    private void OnCollisionEnter2D(Collision2D c) => TryCrush(c);
+    private void OnCollisionEnter2D(Collision2D c) => HandleContact(c.collider);
+    private void OnCollisionStay2D(Collision2D c)  => HandleContact(c.collider);
 
-    private void TryCrush(Collision2D c)
+    private void HandleContact(Collider2D other)
     {
-        if (!dealsDamage || hitThisSlam) return;
-        if (phase != Phase.Slam) return;
+        bool slamming   = phase == Phase.Slam;
+        bool justLanded = phase == Phase.Impact && timer < crushGraceAfterImpact;
+        if (!slamming && !justLanded) return;
 
-        PlayerHealth ph = c.collider.GetComponentInParent<PlayerHealth>();
-        if (ph == null) return;
+        // ── Player ──
+        if (dealsDamage && slamming && !hitThisSlam)
+        {
+            PlayerHealth ph = other.GetComponentInParent<PlayerHealth>();
+            if (ph != null)
+            {
+                hitThisSlam = true;
+                ph.TakeDamage(crushDamage, Vector2.down, gameObject);
+                return;
+            }
+        }
 
-        hitThisSlam = true;
-        ph.TakeDamage(crushDamage, Vector2.down, gameObject);
+        // ── Enemies ──
+        TryCrushEnemy(other);
+    }
+
+    // Catches any body still overlapping the stone for a moment after it lands.
+    private void SweepCrush()
+    {
+        if (!crushKillsEnemies || col == null) return;
+
+        Bounds b = col.bounds;
+        Vector2 size = new Vector2(b.size.x + 0.3f, b.size.y + 0.3f);
+
+        Collider2D[] hits = Physics2D.OverlapBoxAll(b.center, size, 0f);
+        foreach (Collider2D h in hits)
+            TryCrushEnemy(h);
+    }
+
+    private void TryCrushEnemy(Collider2D other)
+    {
+        if (!crushKillsEnemies || other == null) return;
+
+        GameObject enemy = EnemyRootOf(other);
+        if (enemy == null) return;
+
+        // Must be BENEATH the stone, not beside or above it.
+        Bounds sb = col != null ? col.bounds : new Bounds(transform.position, Vector3.one);
+        if (other.bounds.center.y >= sb.center.y) return;
+
+        // One kill per enemy per slam.
+        if (!crushed.Add(enemy)) return;
+
+        KillEnemy(enemy);
+    }
+
+    private static GameObject EnemyRootOf(Collider2D other)
+    {
+        DespairAI d = other.GetComponentInParent<DespairAI>();
+        if (d != null) return d.gameObject;
+
+        StalkerHealth s = other.GetComponentInParent<StalkerHealth>();
+        if (s != null) return s.gameObject;
+
+        ProwlerAI p = other.GetComponentInParent<ProwlerAI>();
+        if (p != null) return p.gameObject;
+
+        return null;
+    }
+
+    // Same calls PlayerGuard uses for parry damage, with a lethal amount.
+    private void KillEnemy(GameObject enemy)
+    {
+        DespairAI despair = enemy.GetComponent<DespairAI>() ?? enemy.GetComponentInParent<DespairAI>();
+        if (despair != null)
+        {
+            despair.TakeParryCounter(enemyKillDamage, transform.position);
+            if (logEvents) Debug.Log($"[SharpStone] CRUSHED Despair ({enemy.name})");
+            return;
+        }
+
+        StalkerHealth stalker = enemy.GetComponent<StalkerHealth>() ?? enemy.GetComponentInParent<StalkerHealth>();
+        if (stalker != null)
+        {
+            stalker.TakeDamage(enemyKillDamage, crushCutType);
+            if (logEvents) Debug.Log($"[SharpStone] CRUSHED Stalker ({enemy.name})");
+            return;
+        }
+
+        ProwlerAI prowler = enemy.GetComponent<ProwlerAI>() ?? enemy.GetComponentInParent<ProwlerAI>();
+        if (prowler != null)
+        {
+            prowler.TakeDamage(enemyKillDamage, crushCutType, transform.position);
+            if (logEvents) Debug.Log($"[SharpStone] CRUSHED Prowler ({enemy.name})");
+        }
     }
 
     // ─────────────────────────────────────────────────────────
