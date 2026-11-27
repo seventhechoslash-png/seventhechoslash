@@ -1,5 +1,14 @@
 ﻿using UnityEngine;
 
+/// <summary>
+/// Player ground shadow (Seventh Echo).
+///
+/// The shadow only lands on ground that is BELOW the player's feet.
+/// Anything overhead (a SharpStone, a floating rock, a low ceiling) is
+/// ignored, even if it is on the Ground layer. Previously the ray started
+/// rayHeight above the player and took the FIRST thing it hit, so a stone
+/// above the player's head grabbed the shadow.
+/// </summary>
 public class ShadowFollow : MonoBehaviour
 {
     [Header("References")]
@@ -7,9 +16,19 @@ public class ShadowFollow : MonoBehaviour
     [SerializeField] private Rigidbody2D rb;
     [SerializeField] private LayerMask groundLayer;
     [SerializeField] private SpriteRenderer sr;
+    [Tooltip("The player's body collider. Its bottom edge = the real feet.\nLeave empty to auto-find it on the player.")]
+    [SerializeField] private Collider2D playerCollider;
 
     [Header("Shadow Settings")]
     [SerializeField] private float rayHeight = 5f;
+    [Tooltip("A surface only counts as 'ground' if its top is at most this far ABOVE player.position.y.\n" +
+             "Keeps the shadow off rocks overhead. Raise slightly if the player's pivot is above the feet.")]
+    [SerializeField] private float feetTolerance = 0.25f;
+    [Tooltip("Only near-flat, upward-facing surfaces count as ground (normal.y above this).")]
+    [Range(0f, 1f)]
+    [SerializeField] private float minGroundNormalY = 0.5f;
+    [Tooltip("Logs what the ground ray hits when no valid ground is found.")]
+    [SerializeField] private bool debugGround = false;
     [SerializeField] private float maxDistance = 2f;
     [SerializeField] private float shrinkAmount = 0.15f;
     [SerializeField] private float runStretch = 1.15f;
@@ -42,6 +61,9 @@ public class ShadowFollow : MonoBehaviour
     private Vector3 smoothedShadowPos;
     private bool shadowInitialized = false;
 
+    private readonly RaycastHit2D[] rayBuf = new RaycastHit2D[12];
+    private ContactFilter2D groundFilter;
+
     void Start()
     {
         baseScale = transform.localScale;
@@ -59,6 +81,50 @@ public class ShadowFollow : MonoBehaviour
 
         if (playerSprite == null && player != null)
             playerSprite = player.GetComponentInChildren<SpriteRenderer>();
+
+        if (playerCollider == null && player != null)
+            playerCollider = player.GetComponent<Collider2D>();
+
+        groundFilter = new ContactFilter2D();
+        groundFilter.SetLayerMask(groundLayer);
+        groundFilter.useTriggers = false;
+    }
+
+    /// <summary>
+    /// Casts straight down at x and returns the highest valid ground surface
+    /// that is at or below the player's feet. Overhead colliders are skipped.
+    /// </summary>
+    private RaycastHit2D GroundBelow(float x)
+    {
+        // Use the collider's bottom edge, NOT player.position (the pivot may
+        // not be at the feet). The crouch collider keeps its bottom fixed.
+        float feetY = playerCollider != null ? playerCollider.bounds.min.y : player.position.y;
+        Vector2 origin = new Vector2(x, feetY + rayHeight);
+
+        int n = Physics2D.Raycast(origin, Vector2.down, groundFilter, rayBuf, rayHeight * 2f);
+
+        RaycastHit2D best = default;
+        float bestY = float.NegativeInfinity;
+
+        for (int i = 0; i < n; i++)
+        {
+            RaycastHit2D h = rayBuf[i];
+            if (h.collider == null) continue;
+            if (h.collider.transform.IsChildOf(player)) continue;        // never the player itself
+            if (h.point.y > feetY + feetTolerance) continue;              // overhead -> ignore
+            if (h.normal.y < minGroundNormalY) continue;                  // walls / undersides / ray started inside
+            if (h.point.y > bestY) { best = h; bestY = h.point.y; }       // closest surface under the feet
+        }
+
+        if (debugGround && best.collider == null)
+        {
+            string list = "";
+            for (int i = 0; i < n; i++)
+                list += $" [{rayBuf[i].collider.name} y={rayBuf[i].point.y:F2} nY={rayBuf[i].normal.y:F2}]";
+            Debug.Log($"[ShadowFollow] no ground under feetY={feetY:F2} at x={x:F2}. Hits:{(n == 0 ? " none" : list)}");
+        }
+
+        return best;
     }
 
     void LateUpdate()
@@ -72,8 +138,7 @@ public class ShadowFollow : MonoBehaviour
             sr.color  = new Color(0f, 0f, 0f, currentAlpha);
         }
 
-        Vector2 origin = new Vector2(player.position.x, player.position.y + rayHeight);
-        RaycastHit2D centerHit = Physics2D.Raycast(origin, Vector2.down, rayHeight * 2f, groundLayer);
+        RaycastHit2D centerHit = GroundBelow(player.position.x);
 
         bool isGrounded = false;
 
@@ -135,8 +200,8 @@ public class ShadowFollow : MonoBehaviour
                 );
 
                 float halfWidth = Mathf.Abs(playerWorldScaleX) * 0.5f;
-                RaycastHit2D leftHit  = Physics2D.Raycast(new Vector2(player.position.x - halfWidth, player.position.y + rayHeight), Vector2.down, rayHeight * 2f, groundLayer);
-                RaycastHit2D rightHit = Physics2D.Raycast(new Vector2(player.position.x + halfWidth, player.position.y + rayHeight), Vector2.down, rayHeight * 2f, groundLayer);
+                RaycastHit2D leftHit  = GroundBelow(player.position.x - halfWidth);
+                RaycastHit2D rightHit = GroundBelow(player.position.x + halfWidth);
 
                 float support = 0f;
                 if (leftHit.collider != null) support += 0.5f;

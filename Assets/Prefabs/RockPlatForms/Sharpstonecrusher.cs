@@ -39,6 +39,10 @@
 //    • Player damage goes through PlayerHealth.TakeDamage, which checks
 //      guard first - a blocking player registers a block, not a crush.
 //    • Never touches gravityScale.
+//    • A player caught UNDER the slam is hurt and then EJECTED sideways
+//      to the nearest free side, so they are never pinned under the
+//      stone (which used to leave them stuck in crouch until it rose).
+//      Standing ON TOP of a falling stone no longer counts as a crush.
 // ============================================================
 using UnityEngine;
 using System.Collections.Generic;
@@ -101,6 +105,10 @@ public class SharpStoneCrusher : MonoBehaviour
     [Header("Damage - player")]
     public bool dealsDamage = true;
     public int crushDamage = 20;
+    [Tooltip("Push a crushed player out to the nearest free side of the stone,\nso they are never pinned underneath it.")]
+    public bool ejectCrushedPlayer = true;
+    [Tooltip("Extra gap left between the stone's edge and the ejected player (units).")]
+    public float ejectMargin = 0.1f;
 
     [Header("Damage - enemies (instant kill)")]
     [Tooltip("Despair, Stalker and Prowler caught under the stone when it smashes down die at once.")]
@@ -333,19 +341,93 @@ public class SharpStoneCrusher : MonoBehaviour
         if (!slamming && !justLanded) return;
 
         // ── Player ──
-        if (dealsDamage && slamming && !hitThisSlam)
+        PlayerHealth ph = other.GetComponentInParent<PlayerHealth>();
+        if (ph != null)
         {
-            PlayerHealth ph = other.GetComponentInParent<PlayerHealth>();
-            if (ph != null)
+            // Only a player UNDER the stone is crushed. Standing on top is safe.
+            if (!IsBeneathStone(other)) return;
+
+            if (dealsDamage && slamming && !hitThisSlam)
             {
                 hitThisSlam = true;
-                ph.TakeDamage(crushDamage, Vector2.down, gameObject);
-                return;
+
+                float dir = ChooseEjectDir(ph, other);
+                // Hit comes from above and pushes toward the escape side.
+                ph.TakeDamage(crushDamage, new Vector2(dir, -1f).normalized, gameObject);
             }
+
+            // Eject even if the hit was blocked or the player was invulnerable,
+            // otherwise the stone rests on them and the crouch latch traps them.
+            if (ejectCrushedPlayer) EjectPlayer(ph, other);
+            return;
         }
 
         // ── Enemies ──
         TryCrushEnemy(other);
+    }
+
+    // True when the other collider's centre is below the stone's bottom edge area.
+    private bool IsBeneathStone(Collider2D other)
+    {
+        if (col == null) return true;
+        Bounds sb = col.bounds;
+        return other.bounds.center.y < sb.center.y &&
+               other.bounds.max.y   <= sb.min.y + sb.size.y * 0.5f;
+    }
+
+    // Prefer the side the player's centre is already on; fall back to facing.
+    private float ChooseEjectDir(PlayerHealth ph, Collider2D playerCol)
+    {
+        if (col == null) return 1f;
+        float dx = playerCol.bounds.center.x - col.bounds.center.x;
+        if (Mathf.Abs(dx) > 0.01f) return Mathf.Sign(dx);
+
+        Transform g = ph.transform.Find("Graphics");
+        return (g != null && g.lossyScale.x < 0f) ? 1f : -1f;   // escape backwards
+    }
+
+    // Moves the player just outside the stone's left or right edge.
+    private void EjectPlayer(PlayerHealth ph, Collider2D playerCol)
+    {
+        if (col == null) return;
+
+        Rigidbody2D prb = ph.GetComponent<Rigidbody2D>();
+        Collider2D  pc  = ph.GetComponent<Collider2D>();
+        if (prb == null) return;
+        if (pc == null) pc = playerCol;
+
+        Bounds sb = col.bounds;
+        Bounds pb = pc.bounds;
+        float halfW = pb.extents.x;
+
+        float first  = ChooseEjectDir(ph, pc);
+        float second = -first;
+
+        float targetCenterX;
+        if (!TryEjectSide(first, sb, pb, halfW, out targetCenterX) &&
+            !TryEjectSide(second, sb, pb, halfW, out targetCenterX))
+        {
+            if (logEvents) Debug.LogWarning($"[SharpStone] {name}: no free side to eject the player.");
+            return;
+        }
+
+        float shift = targetCenterX - pb.center.x;
+        prb.position       = new Vector2(prb.position.x + shift, prb.position.y);
+        prb.linearVelocity = new Vector2(prb.linearVelocity.x, Mathf.Max(0f, prb.linearVelocity.y));
+
+        if (logEvents) Debug.Log($"[SharpStone] {name}: player ejected {(shift > 0f ? "right" : "left")} by {Mathf.Abs(shift):F2}");
+    }
+
+    private bool TryEjectSide(float dir, Bounds sb, Bounds pb, float halfW, out float centerX)
+    {
+        centerX = dir > 0f ? sb.max.x + halfW + ejectMargin
+                           : sb.min.x - halfW - ejectMargin;
+
+        // Is there a wall where the player would land? (slightly shrunk box)
+        Vector2 size = new Vector2(pb.size.x * 0.9f, pb.size.y * 0.8f);
+        Vector2 at   = new Vector2(centerX, pb.center.y + pb.size.y * 0.1f);
+        Collider2D blocker = Physics2D.OverlapBox(at, size, 0f, groundLayer);
+        return blocker == null || blocker == col;
     }
 
     // Catches any body still overlapping the stone for a moment after it lands.
