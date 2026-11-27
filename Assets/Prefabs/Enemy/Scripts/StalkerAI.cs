@@ -28,11 +28,29 @@ public class StalkerAI : MonoBehaviour
     public int damage = 10;
     public GameObject hitEffectPrefab;
 
+    [Header("Laser Audio")]
+    [Tooltip("AudioSource on the Stalker root. Play On Awake OFF, Loop OFF.")]
+    public AudioSource laserAudio;
+    [Tooltip("The final laser attack sound (beam + blast).")]
+    public AudioClip laserClip;
+    [Tooltip("ON = the laser fires exactly when the blast is heard in the clip.")]
+    public bool syncLaserToSound = true;
+    [Tooltip("Second at which the blast happens inside the clip (2 for the Blast_2s file, 3 for Blast_3s).")]
+    public float soundBlastTime = 2f;
+
     private float lastFireTime;
     private bool isFiring;
     private Vector3 startPos;
     private int direction = 1;
     private float randomOffset;
+    private StalkerHealth health;
+    private Coroutine laserRoutine;
+
+    void Awake()
+    {
+        health = GetComponent<StalkerHealth>();
+        if (laserAudio == null) laserAudio = GetComponent<AudioSource>();
+    }
 
     void Start()
     {
@@ -45,6 +63,13 @@ public class StalkerAI : MonoBehaviour
     {
         if (player == null || graphics == null) return;
 
+        // Dead Stalkers do nothing (and cut any laser + sound that is still running)
+        if (health != null && health.IsDead)
+        {
+            CancelLaserAttack();
+            return;
+        }
+
         float distance = Vector2.Distance(
             new Vector2(transform.position.x, transform.position.y),
             new Vector2(player.position.x, player.position.y)
@@ -56,7 +81,7 @@ public class StalkerAI : MonoBehaviour
 
             if (!isFiring && Time.time > lastFireTime + fireRate)
             {
-                StartCoroutine(LaserSequence());
+                laserRoutine = StartCoroutine(LaserSequence());
                 lastFireTime = Time.time;
             }
         }
@@ -65,6 +90,35 @@ public class StalkerAI : MonoBehaviour
             FloatMovement();
             DisableAllLasers();
         }
+    }
+
+    // EnemyDeathEffect disables every MonoBehaviour on the Stalker when it dies.
+    // Disabling a script does NOT stop its coroutines or its AudioSource, so without
+    // this the laser could still fire (and the sound keep playing) after death.
+    void OnDisable()
+    {
+        CancelLaserAttack();
+    }
+
+    void OnDestroy()
+    {
+        if (laserAudio != null) laserAudio.Stop();
+    }
+
+    /// <summary>Stops the laser attack instantly: coroutine, beams and sound.</summary>
+    public void CancelLaserAttack()
+    {
+        if (laserRoutine != null)
+        {
+            StopCoroutine(laserRoutine);
+            laserRoutine = null;
+        }
+
+        if (laserAudio != null && laserAudio.isPlaying)
+            laserAudio.Stop();
+
+        DisableAllLasers();
+        isFiring = false;
     }
 
     void FloatMovement()
@@ -90,6 +144,20 @@ public class StalkerAI : MonoBehaviour
     {
         isFiring = true;
 
+        // Start the sound together with the charge
+        if (laserAudio != null && laserClip != null)
+        {
+            laserAudio.clip = laserClip;
+            laserAudio.loop = false;
+            laserAudio.Play();
+        }
+
+        // When synced, tracking lasts until the blast moment in the clip
+        bool useSoundTiming = syncLaserToSound && laserAudio != null && laserClip != null;
+        float trackDuration = useSoundTiming
+            ? Mathf.Max(0f, soundBlastTime - chargeTime)
+            : trackTime;
+
         // Phase 1 - Charge
         foreach (var l in lasers)
             if (l != null) l.StartCharging();
@@ -111,11 +179,18 @@ public class StalkerAI : MonoBehaviour
             if (l != null) l.StartFiring();
 
         timer = 0f;
-        while (timer < trackTime)
+        while (timer < trackDuration)
         {
             UpdateLasers(GetTargetPosition());
             timer += Time.deltaTime;
             yield return null;
+        }
+
+        // Safety: never deal damage if the Stalker died during the attack
+        if (health != null && health.IsDead)
+        {
+            CancelLaserAttack();
+            yield break;
         }
 
         // Phase 3 - Fire: check guard BEFORE applying damage
@@ -144,6 +219,8 @@ public class StalkerAI : MonoBehaviour
         DisableAllLasers();
         isFiring = false;
         lastFireTime = Time.time;
+        laserRoutine = null;
+        // The blast tail of the sound keeps playing naturally after this point
     }
 
     Vector3 GetTargetPosition()
