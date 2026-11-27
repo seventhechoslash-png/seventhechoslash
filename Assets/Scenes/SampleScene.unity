@@ -15956,6 +15956,8 @@ GameObject:
   - component: {fileID: 1143491717}
   - component: {fileID: 1143491718}
   - component: {fileID: 1143491719}
+  - component: {fileID: 1143491720}
+  - component: {fileID: 1143491721}
   m_Layer: 9
   m_Name: Player
   m_TagString: Player
@@ -16683,6 +16685,75 @@ MonoBehaviour:
   pitchStart: 0.8
   pitchFull: 1.5
   logEvents: 1
+--- !u!114 &1143491720
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1143491691}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa3d415f31f41b549ba2a6bd326b6887, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ChargeBodyLightning
+  widthScale: 0.454
+  heightScale: 1.104
+  areaOffset: {x: 0, y: 0}
+  runnersStart: 1
+  runnersFull: 5
+  speedStart: 1.6
+  speedFull: 5
+  trailStart: 0.138
+  trailFull: 0.588
+  tripsBeforeNewPath: {x: 1, y: 34}
+  jaggedness: 0.71
+  detail: 16
+  crackleRate: 30
+  forkChance: 0.35
+  forkLength: 0.35
+  flashFromProgress: 0.5
+  flashRateFull: 6
+  flashLife: 0.06
+  useElectricAuraColours: 1
+  coreColor: {r: 3, g: 3, b: 3.2, a: 1}
+  midColor: {r: 0.6, g: 1.6, b: 3, a: 1}
+  outerColor: {r: 1.4, g: 0.5, b: 2.6, a: 1}
+  alphaStart: 0.55
+  coreWidth: 0.028
+  midWidthScale: 2.2
+  outerWidthScale: 5
+  drawAbovePlayerSprite: 1
+  sortingOrderOffset: 2
+--- !u!114 &1143491721
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1143491691}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dec0b79ea993e304eaa9a92b5e565e62, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerAttackAudio
+  horizontalAttack: {fileID: 8300000, guid: 080fca0562207ff489d8a27a236241ca, type: 3}
+  horizontalAttackHit: {fileID: 8300000, guid: 4018ead2d1eb9b746863f47016cba8e9, type: 3}
+  horizontalAttackCharged: {fileID: 8300000, guid: 1a8dac3324270e849bd7cfc4a9489c76, type: 3}
+  verticalAttack: {fileID: 8300000, guid: eee3796a20662d24ba7ba3d380997dec, type: 3}
+  verticalAttackHit: {fileID: 8300000, guid: 79c8af40fee5af3438b3a43bed8dba3a, type: 3}
+  verticalAttackCharged: {fileID: 8300000, guid: 00682cd4e366ff74ebb6c7ee593f877a, type: 3}
+  chargeStart: {fileID: 0}
+  perfectCharge: {fileID: 8300000, guid: e1fe0fa8a879a9c468a4ae588a4fb6dd, type: 3}
+  chargeSoundDelay: 0.15
+  chargeFadeOut: 0.12
+  horizontalHitStartAt: 0
+  verticalHitStartAt: 0
+  stopSwingOnHit: 1
+  attackVolume: 0.9
+  hitVolume: 1
+  chargeVolume: 0.8
+  logSounds: 0
 --- !u!1 &1149431346
 GameObject:
   m_ObjectHideFlags: 0
