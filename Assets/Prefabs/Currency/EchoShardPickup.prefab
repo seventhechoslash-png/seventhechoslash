@@ -150,10 +150,31 @@ MonoBehaviour:
   attractRadius: 4
   attractSpeed: 8
   collectRadius: 0.35
-  pulseSpeed: 2.2
-  pulseAmount: 0.12
+  floatAmplitude: 0.12
+  floatSpeed: 2
+  glowPulseAmount: 0.1
+  glowPulseSpeed: 4
+  arcCount: 3
+  arcPoints: 6
+  electricRadius: 0.28
+  arcRedrawInterval: 0.04
+  electricColor: {r: 0.55, g: 0.85, b: 1, a: 1}
+  electricColorAlt: {r: 1, g: 1, b: 1, a: 0.85}
+  arcWidth: 0.025
+  arcFlickerChance: 0.35
   sortingLayerName: Default
   sortingOrder: 10
+  sparkleVFX: {fileID: 0}
+  collectBurstVFX: {fileID: 0}
+  collectSound: {fileID: 8300000, guid: 1ac8e12a9ccbbfd48babae79a723ac94, type: 3}
+  collectVolume: 0.7
+  collectPitch: 1
+  collectPitchJitter: 0.02
+  risingPitchCombo: 1
+  comboPitchStep: 0.04
+  comboPitchMax: 0.4
+  comboWindow: 0.6
+  collectMixerGroup: {fileID: 0}
 --- !u!1 &1637076258721319812
 GameObject:
   m_ObjectHideFlags: 0
@@ -332,10 +353,31 @@ MonoBehaviour:
   attractRadius: 4
   attractSpeed: 8
   collectRadius: 0.35
-  pulseSpeed: 2.2
-  pulseAmount: 0.12
+  floatAmplitude: 0.12
+  floatSpeed: 2
+  glowPulseAmount: 0.1
+  glowPulseSpeed: 4
+  arcCount: 3
+  arcPoints: 6
+  electricRadius: 0.28
+  arcRedrawInterval: 0.04
+  electricColor: {r: 0.55, g: 0.85, b: 1, a: 1}
+  electricColorAlt: {r: 1, g: 1, b: 1, a: 0.85}
+  arcWidth: 0.025
+  arcFlickerChance: 0.35
   sortingLayerName: Default
   sortingOrder: 10
+  sparkleVFX: {fileID: 0}
+  collectBurstVFX: {fileID: 0}
+  collectSound: {fileID: 8300000, guid: 1ac8e12a9ccbbfd48babae79a723ac94, type: 3}
+  collectVolume: 0.7
+  collectPitch: 1
+  collectPitchJitter: 0.02
+  risingPitchCombo: 1
+  comboPitchStep: 0.04
+  comboPitchMax: 0.4
+  comboWindow: 0.6
+  collectMixerGroup: {fileID: 0}
 --- !u!114 &8465677936621513337
 MonoBehaviour:
   m_ObjectHideFlags: 0

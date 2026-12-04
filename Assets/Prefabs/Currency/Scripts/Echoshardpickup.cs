@@ -61,6 +61,25 @@ public class EchoShardPickup : MonoBehaviour
     public ParticleSystem sparkleVFX;
     public ParticleSystem collectBurstVFX;
 
+    [Header("Collect Sound")]
+    [Tooltip("Played when the player collects this shard. Set it on the EchoShardPickup PREFAB so every shard gets it.")]
+    public AudioClip collectSound;
+    [Range(0f, 1f)] public float collectVolume = 0.7f;
+    [Tooltip("Base pitch of the collect sound.")]
+    public float collectPitch = 1f;
+    [Tooltip("Small random pitch change per pickup (+/-).")]
+    [Range(0f, 0.1f)] public float collectPitchJitter = 0.02f;
+    [Tooltip("Collecting several shards quickly raises the pitch a little each time (a rising 'combo' chime).")]
+    public bool risingPitchCombo = true;
+    [Tooltip("Pitch added per shard in a combo.")]
+    public float comboPitchStep = 0.04f;
+    [Tooltip("Highest extra pitch a combo can reach.")]
+    public float comboPitchMax = 0.4f;
+    [Tooltip("Shards collected within this time (seconds) continue the combo.")]
+    public float comboWindow = 0.6f;
+    [Tooltip("Optional: route to your SFX mixer group.")]
+    public UnityEngine.Audio.AudioMixerGroup collectMixerGroup;
+
     // ── internals ──────────────────────────────────────────────────────────
     private SpriteRenderer  sr;
     private Transform       player;
@@ -73,6 +92,16 @@ public class EchoShardPickup : MonoBehaviour
     // Lightning
     private LineRenderer[]  lightningArcs;
     private float           arcTimer;
+
+    // Collect audio - a small shared pool of 2D AudioSources for all shards.
+    // The shard destroys itself on pickup, so it can't play the sound from its
+    // own object. A pool (not one source) lets each chime keep its own pitch.
+    private static AudioSource[] collectPool;
+    private static int         collectPoolIndex;
+    private const  int         CollectPoolSize = 4;
+    private static float       lastCollectTime = -999f;
+    private static int         comboCount;
+    private const  float       MinCollectSoundGap = 0.03f;   // stops a burst of shards stacking into one loud blast
 
     // ── lifecycle ──────────────────────────────────────────────────────────
 
@@ -310,8 +339,58 @@ public class EchoShardPickup : MonoBehaviour
             Destroy(collectBurstVFX.gameObject, 2f);
         }
 
+        PlayCollectSound();
+
         Debug.Log($"[EchoShard] Collected! +{shardValue} shards");
         CurrencyManager.Instance?.AddShards(shardValue);
         Destroy(gameObject);
+    }
+
+    // ── collect sound ──────────────────────────────────────────────────────
+
+    void PlayCollectSound()
+    {
+        if (collectSound == null) return;
+
+        float now = Time.unscaledTime;
+
+        // Combo: shards collected close together climb in pitch.
+        if (risingPitchCombo && now - lastCollectTime <= comboWindow) comboCount++;
+        else comboCount = 0;
+
+        // Too soon after the previous one? Count it for the combo but skip the sound.
+        bool tooSoon = now - lastCollectTime < MinCollectSoundGap;
+        lastCollectTime = now;
+        if (tooSoon) return;
+
+        AudioSource src = GetSharedSource();
+        if (collectMixerGroup != null) src.outputAudioMixerGroup = collectMixerGroup;
+
+        float combo = risingPitchCombo ? Mathf.Min(comboCount * comboPitchStep, comboPitchMax) : 0f;
+        src.pitch = collectPitch + combo + Random.Range(-collectPitchJitter, collectPitchJitter);
+        src.PlayOneShot(collectSound, collectVolume);
+    }
+
+    static AudioSource GetSharedSource()
+    {
+        if (collectPool == null || collectPool[0] == null)
+        {
+            var go = new GameObject("EchoShardCollectAudio");
+            collectPool = new AudioSource[CollectPoolSize];
+            for (int i = 0; i < CollectPoolSize; i++)
+            {
+                var a = go.AddComponent<AudioSource>();
+                a.playOnAwake  = false;
+                a.loop         = false;
+                a.spatialBlend = 0f;   // 2D, same as the rest of the project
+                a.dopplerLevel = 0f;
+                collectPool[i] = a;
+            }
+            collectPoolIndex = 0;
+        }
+
+        AudioSource src = collectPool[collectPoolIndex];
+        collectPoolIndex = (collectPoolIndex + 1) % CollectPoolSize;
+        return src;
     }
 }

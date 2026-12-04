@@ -37,6 +37,19 @@ public class ProwlerAI : MonoBehaviour
     [Tooltip("Player must be within this vertical distance of the Prowler sprite to be attacked. Stops attacks when player is on a platform above/below.")]
     public float maxVerticalDistance = 4f;
 
+    [Header("Attack Sound")]
+    [Tooltip("Played when the Prowler starts its attack. Can be filled for every Prowler at once by ProwlerAttackAudioGroup on the Enemy parent.")]
+    public AudioClip attackClip;
+    [Range(0f, 1f)] public float attackVolume = 0.8f;
+    [Tooltip("Seconds after the attack starts before the sound plays.\n0 = with the wind-up, 0.2 = exactly when the leap begins.")]
+    public float attackSoundDelay = 0f;
+    [Tooltip("Random pitch range so repeated attacks don't sound identical.")]
+    public Vector2 attackPitchRange = new Vector2(0.95f, 1.05f);
+    [Tooltip("Cut the sound off if the Prowler is hit or killed mid-attack.")]
+    public bool stopSoundWhenInterrupted = true;
+    [Tooltip("AudioSource used for the attack sound. Added automatically if empty.")]
+    public AudioSource attackAudio;
+
     [Header("References")]
     public Transform player;
     public Transform graphics;
@@ -84,6 +97,41 @@ public class ProwlerAI : MonoBehaviour
         }
 
         patrolOriginX = SpriteX();
+
+        SetupAttackAudio();
+    }
+
+    // ── Attack audio ──
+    private void SetupAttackAudio()
+    {
+        // Own AudioSource, so stopping the attack sound never cuts other enemy sounds.
+        if (attackAudio == null) attackAudio = gameObject.AddComponent<AudioSource>();
+
+        attackAudio.playOnAwake  = false;
+        attackAudio.loop         = false;
+        attackAudio.dopplerLevel = 0f;
+    }
+
+    private void PlayAttackSound()
+    {
+        if (attackClip == null || attackAudio == null || isDead) return;
+
+        float lo = Mathf.Min(attackPitchRange.x, attackPitchRange.y);
+        float hi = Mathf.Max(attackPitchRange.x, attackPitchRange.y);
+        attackAudio.pitch = Random.Range(lo, hi);
+        attackAudio.PlayOneShot(attackClip, attackVolume);
+    }
+
+    private void StopAttackSound()
+    {
+        if (stopSoundWhenInterrupted && attackAudio != null)
+            attackAudio.Stop();
+    }
+
+    private IEnumerator PlayAttackSoundDelayed(float delay)
+    {
+        yield return new WaitForSeconds(delay);
+        PlayAttackSound();
     }
 
     // Sprite world position (what you actually see), not the offset root
@@ -179,6 +227,10 @@ public class ProwlerAI : MonoBehaviour
             animator.ResetTrigger("Attack");
             animator.SetTrigger("Attack");
         }
+
+        // Attack sound: with the wind-up, or delayed to sync with the leap.
+        if (attackSoundDelay <= 0f) PlayAttackSound();
+        else StartCoroutine(PlayAttackSoundDelayed(attackSoundDelay));
 
         yield return new WaitForSeconds(0.2f);
 
@@ -302,6 +354,7 @@ public class ProwlerAI : MonoBehaviour
 
         // ── Survived: stun + knockback instead of dying ──
         StopAllCoroutines();
+        StopAttackSound();
         attackRunning = false;
         state = State.Idle;
 
@@ -333,6 +386,7 @@ public class ProwlerAI : MonoBehaviour
         if (isDead) return;
         isDead = true;
         StopAllCoroutines();
+        StopAttackSound();
         rb.linearVelocity = Vector2.zero;
 
         // ── CURRENCY DROP ──────────────────────────────────────────

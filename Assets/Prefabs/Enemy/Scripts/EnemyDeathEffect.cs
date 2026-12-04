@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;   // Light2D for the blast flash
 
 /// <summary>
 /// Electrocution + blast death effect, shared by ALL enemies (Stalker + Prowler).
@@ -13,6 +14,15 @@ using UnityEngine;
 /// Pure sprite technique (no particle systems) so it's URP-safe and reliable
 /// on enemies with offset Graphics children (the Prowler).
 /// CutType kept for compatibility; not used by this effect.
+///
+/// SPARK BLAST FX (Spark Blast FX = on):
+///   • Sparks are glowing HDR lines (additive, same glow tech as the player's
+///     lightning) so Bloom makes them really shine - not flat sprites.
+///   • Body sparks are tiny jagged zig-zags that crackle all over the enemy.
+///   • Blast: white-hot body pop, a burst of spark streaks that fly, fall,
+///     bounce off the ground and blink out, a 2D light flash that lights up
+///     the surroundings, a short camera shake and an optional kill freeze.
+///   Untick Spark Blast FX to get the original effect back.
 /// </summary>
 public class EnemyDeathEffect : MonoBehaviour
 {
@@ -30,6 +40,39 @@ public class EnemyDeathEffect : MonoBehaviour
     [Tooltip("Number of little electric arc lines flashing around the body.")]
     public int arcCount = 5;
     public Color arcColor = new Color(0.7f, 0.9f, 1f, 1f);
+
+    [Header("Spark Blast FX")]
+    public bool sparkBlastFX = true;
+    [Tooltip("Glow colours. HDR values above 1 make Bloom shine (your Bloom threshold is 0.8).")]
+    [ColorUsage(true, true)] public Color sparkCore = new Color(4f, 4f, 4.4f, 1f);
+    [ColorUsage(true, true)] public Color sparkGlow = new Color(0.7f, 2.0f, 4.0f, 0.9f);
+    [ColorUsage(true, true)] public Color sparkTint = new Color(2.2f, 0.9f, 3.6f, 0.9f);
+    [Range(0f, 1f)] public float violetShare = 0.3f;
+    [Tooltip("Crackling sparks on the body while electrocuted.")]
+    public int bodySparks = 14;
+    public Vector2 bodySparkLength = new Vector2(0.25f, 0.7f);
+    [Tooltip("Spark streaks thrown out at the blast.")]
+    public int burstSparks = 40;
+    public float burstSpeed = 13f;
+    public Vector2 burstLife = new Vector2(0.35f, 0.8f);
+    public float sparkWidth = 0.045f;
+    [Tooltip("Glow width as a multiple of the core width.")]
+    public float glowWidthScale = 4.5f;
+
+    [Header("Blast Impact")]
+    [Tooltip("2D light that flashes at the blast and lights up the ground and walls.")]
+    public bool blastLight = true;
+    public float blastLightIntensity = 6f;
+    public float blastLightRadius = 6f;
+    public float blastLightDuration = 0.3f;
+    public Color blastLightColor = new Color(0.65f, 0.85f, 1f, 1f);
+    public bool cameraShake = true;
+    public float shakeDuration = 0.15f;
+    public float shakeMagnitude = 0.12f;
+    [Tooltip("Tiny freeze-frame at the blast for impact. 0 = off.")]
+    public float killFreeze = 0.05f;
+    [Tooltip("Draw the dying enemy unlit so the white-hot flash is truly white.")]
+    public bool unlitDuringDeath = true;
 
     [Header("Blast")]
     public float blastFlashDuration = 0.12f;
@@ -66,6 +109,8 @@ public class EnemyDeathEffect : MonoBehaviour
     private SpriteRenderer enemySprite;
     private Transform      graphics;
     private Texture2D      dotTex;
+    private Material       glowMat;
+    private Material       unlitMat;
 
     void Awake()
     {
@@ -76,6 +121,9 @@ public class EnemyDeathEffect : MonoBehaviour
             enemySprite = GetComponentInChildren<SpriteRenderer>();
 
         dotTex = GenerateSoftDot(48);
+        glowMat = MakeGlowMaterial();
+        Shader unlit = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+        if (unlit != null) unlitMat = new Material(unlit);
 
         if (groundLayer.value == 0)
         {
@@ -86,6 +134,9 @@ public class EnemyDeathEffect : MonoBehaviour
 
     public void PlayDeath(CutType cut)
     {
+        // Death sound (one shared EnemyDeathAudio in the scene plays it for every enemy).
+        EnemyDeathAudio.PlayAt(transform.position);
+
         StartCoroutine(DeathSequence());
     }
 
@@ -128,13 +179,22 @@ public class EnemyDeathEffect : MonoBehaviour
         ghost.sortingLayerName = sortLayer;
         ghost.sortingOrder     = sortOrder;
         ghost.color            = Color.white;
+        if (sparkBlastFX && unlitDuringDeath && unlitMat != null) ghost.material = unlitMat;
 
         // ── Phase 1: Electrocution ──
         float t            = 0f;
         float flickerTimer = 0f;
         bool  useA         = true;
         List<GameObject> arcs = new List<GameObject>();
-        for (int i = 0; i < arcCount; i++)
+        List<LineRenderer[]> bodyFx = new List<LineRenderer[]>();
+        if (sparkBlastFX)
+            for (int i = 0; i < bodySparks; i++)
+            {
+                Color glowC = Random.value < violetShare ? sparkTint : sparkGlow;
+                bodyFx.Add(new[] { MakeSparkLine(sortLayer, sortOrder + 3, glowC, glowWidthScale),
+                                   MakeSparkLine(sortLayer, sortOrder + 4, sparkCore, 1f) });
+            }
+        for (int i = 0; i < (sparkBlastFX ? 0 : arcCount); i++)
         {
             var arc = new GameObject("Arc");
             var asr = arc.AddComponent<SpriteRenderer>();
@@ -170,19 +230,55 @@ public class EnemyDeathEffect : MonoBehaviour
                     var asr = arc.GetComponent<SpriteRenderer>();
                     asr.enabled = Random.value > 0.3f; // flicker on/off
                 }
+
+                // glowing jagged sparks re-crackle all over the body
+                float build = Mathf.Clamp01(t / Mathf.Max(0.01f, electrocuteDuration));
+                foreach (var pair in bodyFx)
+                {
+                    bool on = Random.value < 0.55f + 0.4f * build;
+                    pair[0].enabled = on; pair[1].enabled = on;
+                    if (!on) continue;
+                    Vector3 p = worldPos + new Vector3(
+                        Random.Range(-bounds.extents.x, bounds.extents.x),
+                        Random.Range(-bounds.extents.y, bounds.extents.y), 0f);
+                    Vector3[] zig = ZigZag(p, Random.insideUnitCircle.normalized,
+                                           Random.Range(bodySparkLength.x, bodySparkLength.y));
+                    SetLine(pair[0], zig); SetLine(pair[1], zig);
+                }
             }
             t += Time.deltaTime;
             yield return null;
         }
 
         foreach (var arc in arcs) Destroy(arc);
+        foreach (var pair in bodyFx) { Destroy(pair[0].gameObject); Destroy(pair[1].gameObject); }
 
         // ── Phase 2: Blast ──
         StartCoroutine(DoScreenFlash());
         StartCoroutine(Shockwave(worldPos, sortLayer, sortOrder + 2));
 
+        if (sparkBlastFX)
+        {
+            float gY = FindGroundY(worldPos, bounds.extents.y);
+            for (int i = 0; i < burstSparks; i++)
+            {
+                Vector3 from = worldPos + new Vector3(
+                    Random.Range(-bounds.extents.x * 0.5f, bounds.extents.x * 0.5f),
+                    Random.Range(-bounds.extents.y * 0.5f, bounds.extents.y * 0.5f), 0f);
+                Vector2 dir = Random.insideUnitCircle.normalized;
+                dir.y = Mathf.Abs(dir.y) * 0.75f + dir.y * 0.25f;          // fountain: mostly up and out
+                float spd = burstSpeed * Random.Range(0.35f, 1f);
+                StartCoroutine(BurstSpark(from, dir.normalized * spd,
+                    Random.Range(burstLife.x, burstLife.y), gY, sortLayer, sortOrder + 4));
+            }
+            if (blastLight) StartCoroutine(BlastLight(worldPos));
+            if (cameraShake && CameraShake.Instance != null) CameraShake.Instance.Shake(shakeDuration, shakeMagnitude);
+            if (killFreeze > 0f && HitStop.Instance != null) HitStop.Instance.Freeze(killFreeze);
+            ghostGO.transform.localScale = worldScale * 1.08f;               // white-hot 'pop'
+        }
+
         // bright blast flash on the body then hide it
-        ghost.color = blastColor;
+        ghost.color = (sparkBlastFX && unlitDuringDeath) ? Color.white : blastColor;
         yield return new WaitForSeconds(blastFlashDuration);
         Destroy(ghostGO);
 
@@ -199,6 +295,121 @@ public class EnemyDeathEffect : MonoBehaviour
         // Wait for the ashes to finish smoldering before destroying enemy object
         yield return new WaitForSeconds(smolderDuration + 1.5f);
         Destroy(gameObject);
+    }
+
+    // ═════════════════════════════════════════════════════════
+    //  SPARK BLAST FX helpers
+    // ═════════════════════════════════════════════════════════
+    LineRenderer MakeSparkLine(string sortLayer, int order, Color col, float widthScale)
+    {
+        var go = new GameObject("Spark");
+        var lr = go.AddComponent<LineRenderer>();
+        lr.material = glowMat;
+        lr.useWorldSpace = true;
+        lr.numCapVertices = 3;
+        lr.alignment = LineAlignment.View;
+        lr.widthMultiplier = sparkWidth * widthScale;
+        lr.widthCurve = AnimationCurve.EaseInOut(0f, 0.3f, 1f, 1f);   // thin tail, bright head
+        lr.startColor = col; lr.endColor = col;
+        lr.sortingLayerName = sortLayer;
+        lr.sortingOrder = order;
+        lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        lr.receiveShadows = false;
+        return lr;
+    }
+
+    static void SetLine(LineRenderer lr, Vector3[] pts)
+    {
+        lr.positionCount = pts.Length;
+        lr.SetPositions(pts);
+    }
+
+    // A tiny electric zig-zag (4 points) - reads as a crackling spark, not a ring or a bolt tree.
+    static Vector3[] ZigZag(Vector3 start, Vector2 dir, float length)
+    {
+        Vector3 d = new Vector3(dir.x, dir.y, 0f);
+        Vector3 n = new Vector3(-dir.y, dir.x, 0f);
+        float j = length * 0.28f;
+        return new[]
+        {
+            start,
+            start + d * length * 0.33f + n * Random.Range(-j, j),
+            start + d * length * 0.66f + n * Random.Range(-j, j),
+            start + d * length
+        };
+    }
+
+    // One spark thrown out by the blast: a glowing streak that flies, falls, bounces and blinks out.
+    IEnumerator BurstSpark(Vector3 pos, Vector2 vel, float life, float groundY, string sortLayer, int order)
+    {
+        Color glowC = Random.value < violetShare ? sparkTint : sparkGlow;
+        LineRenderer glow = MakeSparkLine(sortLayer, order, glowC, glowWidthScale);
+        LineRenderer core = MakeSparkLine(sortLayer, order + 1, sparkCore, 1f);
+        float t = 0f;
+        while (t < life)
+        {
+            float dt = Time.deltaTime;
+            vel.y -= ashGravity * 0.55f * dt;
+            vel   *= 1f - 1.8f * dt;                                        // air drag
+            Vector3 next = pos + (Vector3)(vel * dt);
+            if (next.y < groundY && vel.y < 0f) { next.y = groundY; vel.y = -vel.y * 0.35f; vel.x *= 0.7f; }
+            pos = next;
+
+            // streak points back along the motion; faster = longer
+            float len = Mathf.Clamp(vel.magnitude * 0.035f, 0.08f, 0.6f);
+            Vector3 tail = pos - (Vector3)(vel.normalized * len);
+            Vector3[] pts = { tail, pos };
+            SetLine(glow, pts); SetLine(core, pts);
+
+            float p = t / life;
+            float flicker = p > 0.6f && Random.value < 0.35f ? 0f : 1f;          // blinks out at the end
+            float a = (1f - p * p) * flicker;
+            Color cc = sparkCore; cc.a = a; core.startColor = cc; core.endColor = cc;
+            Color gc = glowC; gc.a = glowC.a * a; glow.startColor = gc; glow.endColor = gc;
+            float w = Mathf.Lerp(1f, 0.4f, p);
+            core.widthMultiplier = sparkWidth * w;
+            glow.widthMultiplier = sparkWidth * glowWidthScale * w;
+
+            t += dt;
+            yield return null;
+        }
+        Destroy(glow.gameObject); Destroy(core.gameObject);
+    }
+
+    // Real 2D light flash that lights the surroundings for a moment.
+    IEnumerator BlastLight(Vector3 pos)
+    {
+        var go = new GameObject("BlastLight2D");
+        go.transform.position = pos;
+        var lt = go.AddComponent<Light2D>();
+        lt.lightType = Light2D.LightType.Point;
+        lt.color = blastLightColor;
+        lt.pointLightInnerRadius = 0f;
+        lt.pointLightOuterRadius = blastLightRadius;
+        float t = 0f;
+        while (t < blastLightDuration)
+        {
+            float p = t / blastLightDuration;
+            lt.intensity = blastLightIntensity * (1f - p) * (1f - p);
+            t += Time.unscaledDeltaTime;
+            yield return null;
+        }
+        Destroy(go);
+    }
+
+    Material MakeGlowMaterial()
+    {
+        // Same additive glow setup as ElectricAura (URP shaders only - Sprites/Default turns pink here).
+        Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (sh == null) sh = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+        Material m = new Material(sh);
+        if (m.HasProperty("_Surface"))  m.SetFloat("_Surface", 1f);
+        if (m.HasProperty("_Blend"))    m.SetFloat("_Blend", 1f);
+        if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+        if (m.HasProperty("_ZWrite"))   m.SetFloat("_ZWrite", 0f);
+        m.renderQueue = 3000;
+        return m;
     }
 
     float FindGroundY(Vector3 from, float halfHeight)

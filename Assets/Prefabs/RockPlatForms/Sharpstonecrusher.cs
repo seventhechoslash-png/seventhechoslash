@@ -27,6 +27,14 @@
 //    height, so a running player is blocked and a sliding player passes.
 //    The Scene view shows the gap size as a label (select the stone).
 //
+//    SAME GAP ON EVERY STONE (Auto Open Gap, ON by default)
+//      Each stone lifts/lowers itself at Start so its bottom sits exactly
+//      Open Gap units above the ground directly below it - wherever you
+//      placed it and whatever the floor height there. Set Open Gap once
+//      (multi-select all stones) and every stone gets the identical
+//      slide gap. Right-click the component > "Snap To Open Gap" to apply
+//      it in the Editor too, so the Scene view matches Play mode.
+//
 //  SETUP
 //    1. Root: this script + a NON-trigger collider.
 //    2. Optional child "Visual" with the SpriteRenderer, dragged into the
@@ -43,8 +51,21 @@
 //      to the nearest free side, so they are never pinned under the
 //      stone (which used to leave them stuck in crouch until it rose).
 //      Standing ON TOP of a falling stone no longer counts as a crush.
+//
+//  IMPACT AUDIO
+//    • Plays ONLY at the exact frame the stone's bottom reaches the
+//      ground (end of the SLAM phase). Never on rise, hold or tremble.
+//    • Uses the stone's own 2D AudioSource (auto-added), not
+//      PlayClipAtPoint - PlayClipAtPoint makes a 3D sound ~10 units
+//      from the camera, which comes out very quiet in a 2D game.
+//    • Only audible when the stone is on screen (+ Audio Visible Margin),
+//      so off-screen stones elsewhere in the level stay silent.
+//    • Random pick from Impact Sound + Impact Sound Variations, with
+//      small pitch/volume variation so repeated slams don't sound robotic.
+//    • Optional Mixer Group (SFX bus) slot.
 // ============================================================
 using UnityEngine;
+using UnityEngine.Audio;
 using System.Collections.Generic;
 
 public class SharpStoneCrusher : MonoBehaviour
@@ -53,6 +74,12 @@ public class SharpStoneCrusher : MonoBehaviour
     public LayerMask groundLayer;
     [Tooltip("Used only if no ground is found below the stone.")]
     public float fallbackDropDistance = 4f;
+
+    [Header("Open Gap (identical slide gap on every stone)")]
+    [Tooltip("ON: at Start the stone moves itself so its bottom is exactly Open Gap above the ground below it.")]
+    public bool autoOpenGap = true;
+    [Tooltip("Height of the gap between the stone's bottom and the ground (world units).\nTaller than the SLIDE pose, shorter than the STANDING player.")]
+    public float openGap = 3f;
 
     [Header("Timing (seconds)")]
     [Tooltip("Wait before the very first cycle. Stagger several stones with this.")]
@@ -99,8 +126,25 @@ public class SharpStoneCrusher : MonoBehaviour
 
     [Header("Impact Extras (optional)")]
     public GameObject dustPrefab;
+
+    [Header("Impact Audio (plays only when the stone hits the ground)")]
+    [Tooltip("Main ground-impact clip.")]
     public AudioClip impactSound;
+    [Tooltip("Optional extra takes. One clip is picked at random each slam.")]
+    public AudioClip[] impactSoundVariations;
     [Range(0f, 1f)] public float impactVolume = 1f;
+    [Tooltip("Random pitch range. Keep close to 1 for a heavy rock (0.9-1.05).")]
+    public Vector2 impactPitchRange = new Vector2(0.92f, 1.04f);
+    [Tooltip("Random volume reduction per slam (0 = always full volume).")]
+    [Range(0f, 0.5f)] public float impactVolumeJitter = 0.1f;
+    [Tooltip("Only play the sound when the stone is on screen.")]
+    public bool impactSoundOnlyWhenVisible = true;
+    [Tooltip("Still heard this far outside the camera view (units).")]
+    public float audioVisibleMargin = 2f;
+    [Tooltip("Optional: route to your SFX mixer group.")]
+    public AudioMixerGroup impactMixerGroup;
+    [Tooltip("Optional: drag an AudioSource here. Left empty, one is added automatically.")]
+    public AudioSource impactAudioSource;
 
     [Header("Damage - player")]
     public bool dealsDamage = true;
@@ -162,10 +206,28 @@ public class SharpStoneCrusher : MonoBehaviour
             int idx = LayerMask.NameToLayer("Ground");
             if (idx >= 0) groundLayer = 1 << idx;
         }
+
+        SetupImpactAudio();
+    }
+
+    // Dedicated 2D AudioSource for the impact. Never plays on its own.
+    private void SetupImpactAudio()
+    {
+        if (impactAudioSource == null)
+            impactAudioSource = gameObject.AddComponent<AudioSource>();
+
+        impactAudioSource.playOnAwake  = false;
+        impactAudioSource.loop         = false;
+        impactAudioSource.spatialBlend = 0f;      // 2D - same as the rest of the project
+        impactAudioSource.dopplerLevel = 0f;
+        if (impactMixerGroup != null)
+            impactAudioSource.outputAudioMixerGroup = impactMixerGroup;
     }
 
     private void Start()
     {
+        if (autoOpenGap) ApplyOpenGap(col);
+
         startPos = rb.position;
         openY    = startPos.y;
         closedY  = openY - FindDropDistance();
@@ -182,17 +244,89 @@ public class SharpStoneCrusher : MonoBehaviour
     {
         if (col == null) return fallbackDropDistance;
 
-        const float skin = 0.02f;
-        Bounds b = col.bounds;
-        Vector2 origin = new Vector2(b.center.x, b.min.y - skin);
-
-        RaycastHit2D hit = Physics2D.Raycast(origin, Vector2.down, 100f, groundLayer);
-        if (hit.collider != null && hit.collider != col)
-            return hit.distance + skin;
+        if (TryGetGroundBelow(col, out float groundY))
+        {
+            float drop = col.bounds.min.y - groundY;
+            if (drop < 0.05f)
+                Debug.LogWarning($"[SharpStoneCrusher] {name} is sitting ON the ground (gap {drop:F2}). " +
+                                 "Turn on Auto Open Gap or raise the stone.");
+            return Mathf.Max(0f, drop);
+        }
 
         Debug.LogWarning($"[SharpStoneCrusher] No ground found below {name}. Using fallback drop {fallbackDropDistance}.");
         return fallbackDropDistance;
     }
+
+    // Finds the top of the first ground surface under the stone.
+    // The ray starts at the stone's TOP so it still works if the stone was
+    // placed sunk into the floor. Ignores this stone and any other stone
+    // (stones live on the Ground layer too).
+    private bool TryGetGroundBelow(Collider2D c, out float groundY)
+    {
+        groundY = 0f;
+        if (c == null) return false;
+
+        Bounds b = c.bounds;
+        Vector2 origin = new Vector2(b.center.x, b.max.y + 0.05f);
+
+        RaycastHit2D[] hits = Physics2D.RaycastAll(origin, Vector2.down, 200f, groundLayer);
+        foreach (RaycastHit2D h in hits)            // sorted nearest first
+        {
+            if (h.collider == null || h.collider.isTrigger) continue;
+            if (h.collider == c || h.collider.transform.IsChildOf(transform)) continue;
+            if (h.collider.GetComponentInParent<SharpStoneCrusher>() != null) continue;
+
+            groundY = h.point.y;
+            return true;
+        }
+        return false;
+    }
+
+    // Moves the stone up/down so its bottom is exactly openGap above the ground.
+    private void ApplyOpenGap(Collider2D c)
+    {
+        if (c == null) return;
+        if (!TryGetGroundBelow(c, out float groundY)) return;
+
+        float shift = (groundY + openGap) - c.bounds.min.y;
+        if (Mathf.Abs(shift) < 0.001f) return;
+
+        transform.position += new Vector3(0f, shift, 0f);
+        if (rb != null) rb.position = transform.position;
+        Physics2D.SyncTransforms();
+
+        if (logEvents) Debug.Log($"[SharpStone] {name}: open gap set to {openGap:F2} (moved {shift:+0.00;-0.00})");
+    }
+
+#if UNITY_EDITOR
+    // Right-click the component header > "Snap To Open Gap" (works on a multi-selection).
+    [ContextMenu("Snap To Open Gap")]
+    private void SnapToOpenGapInEditor()
+    {
+        Collider2D c = GetComponent<Collider2D>();
+        if (c == null) c = GetComponentInChildren<Collider2D>();
+        if (c == null) { Debug.LogWarning($"[SharpStone] {name}: no collider."); return; }
+
+        if (groundLayer.value == 0)
+        {
+            int idx = LayerMask.NameToLayer("Ground");
+            if (idx >= 0) groundLayer = 1 << idx;
+        }
+
+        Physics2D.SyncTransforms();
+        if (!TryGetGroundBelow(c, out float groundY))
+        {
+            Debug.LogWarning($"[SharpStone] {name}: no ground found below.");
+            return;
+        }
+
+        UnityEditor.Undo.RecordObject(transform, "Snap To Open Gap");
+        float shift = (groundY + openGap) - c.bounds.min.y;
+        transform.position += new Vector3(0f, shift, 0f);
+        Physics2D.SyncTransforms();
+        Debug.Log($"[SharpStone] {name}: snapped, gap = {openGap:F2}");
+    }
+#endif
 
     // ─────────────────────────────────────────────────────────
     private void FixedUpdate()
@@ -310,8 +444,7 @@ public class SharpStoneCrusher : MonoBehaviour
             Destroy(d, 3f);
         }
 
-        if (impactSound != null)
-            AudioSource.PlayClipAtPoint(impactSound, bottom, impactVolume);
+        PlayImpactSound(b);
 
         // Earthquake: the view kicks down then up - only when the stone is on screen.
         if (cameraGroundShake)
@@ -326,6 +459,48 @@ public class SharpStoneCrusher : MonoBehaviour
 
         if (useLegacyCameraShake && CameraShake.Instance != null)
             CameraShake.Instance.Shake(cameraShakeFirst, cameraShakeSecond);
+    }
+
+    // Called ONLY from DoImpact, i.e. the moment the stone touches the ground.
+    private void PlayImpactSound(Bounds stoneBounds)
+    {
+        if (impactAudioSource == null) return;
+
+        AudioClip clip = PickImpactClip();
+        if (clip == null) return;
+
+        if (impactSoundOnlyWhenVisible && !GroundShake.IsVisible(stoneBounds, audioVisibleMargin))
+        {
+            if (logEvents) Debug.Log($"[SharpStone] {name} impact - off screen, no sound");
+            return;
+        }
+
+        float lo = Mathf.Min(impactPitchRange.x, impactPitchRange.y);
+        float hi = Mathf.Max(impactPitchRange.x, impactPitchRange.y);
+        impactAudioSource.pitch = Random.Range(lo, hi);
+
+        float vol = impactVolume * (1f - Random.Range(0f, impactVolumeJitter));
+        impactAudioSource.PlayOneShot(clip, vol);
+
+        if (logEvents) Debug.Log($"[SharpStone] {name} impact sound: {clip.name}");
+    }
+
+    private AudioClip PickImpactClip()
+    {
+        int extra = impactSoundVariations != null ? impactSoundVariations.Length : 0;
+        int total = (impactSound != null ? 1 : 0) + extra;
+        if (total == 0) return null;
+
+        // Try a few random picks in case some array slots are empty.
+        for (int i = 0; i < 6; i++)
+        {
+            int r = Random.Range(0, total);
+            AudioClip c;
+            if (impactSound != null) c = r == 0 ? impactSound : impactSoundVariations[r - 1];
+            else                     c = impactSoundVariations[r];
+            if (c != null) return c;
+        }
+        return impactSound;
     }
 
     // ─────────────────────────────────────────────────────────
@@ -512,19 +687,18 @@ public class SharpStoneCrusher : MonoBehaviour
 
         Bounds b = c.bounds;
         float drop = fallbackDropDistance;
+        bool foundGround = TryGetGroundBelow(c, out float groundY);
+        if (foundGround) drop = Mathf.Max(0f, b.min.y - groundY);
 
-        const float skin = 0.02f;
-        RaycastHit2D hit = Physics2D.Raycast(
-            new Vector2(b.center.x, b.min.y - skin), Vector2.down, 100f, groundLayer);
-        if (hit.collider != null && hit.collider != c) drop = hit.distance + skin;
-
-        // Open gap line
-        Gizmos.color = new Color(0.4f, 1f, 0.4f, 1f);
+        // Current gap line (green = matches Open Gap, yellow = will be moved at Play)
+        bool matches = !autoOpenGap || !foundGround || Mathf.Abs(drop - openGap) < 0.01f;
+        Gizmos.color = matches ? new Color(0.4f, 1f, 0.4f, 1f) : new Color(1f, 0.85f, 0.2f, 1f);
         Vector3 top = new Vector3(b.center.x, b.min.y, 0f);
         Vector3 bot = new Vector3(b.center.x, b.min.y - drop, 0f);
         Gizmos.DrawLine(top, bot);
-        UnityEditor.Handles.Label((top + bot) * 0.5f + Vector3.right * 0.2f,
-                                  $"Open gap: {drop:F2}");
+        string label = matches ? $"Open gap: {drop:F2}"
+                               : $"Gap now {drop:F2} -> {openGap:F2} at Play (right-click > Snap To Open Gap)";
+        UnityEditor.Handles.Label((top + bot) * 0.5f + Vector3.right * 0.2f, label);
 
         // Where the stone ends up on the slam
         Gizmos.color = new Color(1f, 0.3f, 0.3f, 0.8f);

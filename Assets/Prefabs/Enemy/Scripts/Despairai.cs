@@ -37,6 +37,7 @@ public class DespairAI : MonoBehaviour
     private Transform         graphics;
     private SpriteRenderer    sr;
     private Animator          anim;
+    private AudioSource       staffAudio;   // staff swing / hit sounds (clips come from DespairStaffAudio)
     private Transform         player;
     private Collider2D        playerCol;
 
@@ -157,6 +158,9 @@ public class DespairAI : MonoBehaviour
     // ─────────────────────────────────────────────────────────
     private void Awake()
     {
+        staffAudio = gameObject.AddComponent<AudioSource>();
+        staffAudio.playOnAwake = false;
+
         rb  = GetComponent<Rigidbody2D>();
         col = GetComponent<CapsuleCollider2D>();
 
@@ -427,6 +431,8 @@ public class DespairAI : MonoBehaviour
             anim.SetTrigger(AnimAttack);
         }
 
+        DespairStaffAudio.PlaySwing(staffAudio);
+
         damageDealtThisSwing = false;
         if (!useAnimationEventForDamage)
             StartCoroutine(DelayedDamage(attackAnimDuration * damageTimingFraction));
@@ -444,12 +450,20 @@ public class DespairAI : MonoBehaviour
         if (damageDealtThisSwing) return;
         damageDealtThisSwing = true;
 
+        // The swing was cancelled (Despair blocked / was parried) - it must not land.
+        if (!isAttacking) return;
+
         if (DistX() > attackRange * 1.15f) return;
         if (DistY() > maxVerticalAttackDistance) return;
 
         PlayerHealth ph = player.GetComponent<PlayerHealth>();
         if (ph != null)
         {
+            // Staff connects (the player is not guarding) -> wooden hit sound.
+            PlayerGuard pg = player.GetComponent<PlayerGuard>();
+            if (pg == null || !pg.IsGuarding)
+                DespairStaffAudio.PlayHit(staffAudio);
+
             Vector2 hitDir = (player.position - transform.position).normalized;
             ph.TakeDamage((int)attackDamage, hitDir, gameObject);
         }
@@ -489,6 +503,7 @@ public class DespairAI : MonoBehaviour
             // Cancel own attack and face the attacker
             isAttacking         = false;
             attackAnimRemaining = 0f;
+            DespairStaffAudio.Stop(staffAudio);
 
             rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
             int faceDir = transform.position.x > sourcePosition.x ? -1 : 1;
@@ -524,6 +539,7 @@ public class DespairAI : MonoBehaviour
 
         isAttacking         = false;
         attackAnimRemaining = 0f;
+        DespairStaffAudio.Stop(staffAudio);
 
         // Cancel any active block — parry breaks guard
         if (isBlocking)
@@ -558,6 +574,7 @@ public class DespairAI : MonoBehaviour
     {
         if (isDead) return;
         isDead = true;
+        DespairStaffAudio.Stop(staffAudio);
 
         rb.linearVelocity = Vector2.zero;
         rb.constraints    = RigidbodyConstraints2D.FreezeRotation;
