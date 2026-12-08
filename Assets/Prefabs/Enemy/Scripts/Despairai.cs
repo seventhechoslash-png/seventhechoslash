@@ -486,7 +486,11 @@ public class DespairAI : MonoBehaviour
         if (isDead) return;
 
         // Any hit landing while the block animation plays is fully absorbed.
-        if (isBlocking) return;
+        if (isBlocking)
+        {
+            DespairStaffAudio.PlayBlock(staffAudio);   // staff clang on every absorbed hit
+            return;
+        }
 
         AlertToPlayer();
 
@@ -503,7 +507,7 @@ public class DespairAI : MonoBehaviour
             // Cancel own attack and face the attacker
             isAttacking         = false;
             attackAnimRemaining = 0f;
-            DespairStaffAudio.Stop(staffAudio);
+            DespairStaffAudio.PlayBlock(staffAudio);   // replaces any swing sound with the block clang
 
             rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
             int faceDir = transform.position.x > sourcePosition.x ? -1 : 1;

@@ -63,6 +63,22 @@ public class PlayerHealth : MonoBehaviour
     [Tooltip("Parry shine lasts longer and pulses twice.")]
     public float parryFlashDuration = 0.22f;
 
+    [Header("Hurt Sound")]
+    [Tooltip("Played when the player actually takes damage (never on a block or parry).\nAdd several takes - one is picked at random on every hit (repeats allowed).")]
+    public AudioClip[] hurtSounds;
+    [Range(0f, 1f)] public float hurtVolume = 0.85f;
+    [Tooltip("Random pitch range so repeated hits don't sound identical.")]
+    public Vector2 hurtPitchRange = new Vector2(0.95f, 1.05f);
+    [Tooltip("Minimum seconds between hurt sounds (stops stacking on rapid hits).")]
+    public float hurtSoundCooldown = 0.15f;
+    [Tooltip("Optional: played instead of the hurt sound on the hit that kills the player.")]
+    public AudioClip deathSound;
+    [Range(0f, 1f)] public float deathVolume = 1f;
+    [Tooltip("Optional: route to your SFX mixer group.")]
+    public UnityEngine.Audio.AudioMixerGroup hurtMixerGroup;
+    [Tooltip("Print to the Console every time a hurt sound plays or is skipped (and why).")]
+    public bool logHurtSound = true;
+
     [Header("Hurt Reference")]
     [Tooltip("ChestPoint transform — hits above this trigger UpperHurt, below trigger MiddleHurt")]
     public Transform chestPoint;
@@ -82,6 +98,10 @@ public class PlayerHealth : MonoBehaviour
 
     private int currentHealth;
     private bool isDead;
+
+    // ── Hurt audio ──
+    private AudioSource hurtSource;
+    private float lastHurtSoundTime = -999f;
 
     public bool IsKnocked => slideTimer > 0f;
     public int CurrentHealth => currentHealth;
@@ -106,6 +126,8 @@ public class PlayerHealth : MonoBehaviour
             : (GetComponentInChildren<SpriteRenderer>() != null
                 ? GetComponentInChildren<SpriteRenderer>().transform
                 : transform);
+
+        SetupHurtAudio();
     }
 
     void Start()
@@ -152,6 +174,8 @@ public class PlayerHealth : MonoBehaviour
 
         currentHealth -= damage;
         Debug.Log($"Player HIT — dmg={damage} hp={currentHealth}");
+
+        PlayHurtSound(currentHealth <= 0);
 
         TriggerHurtAnimation(hitDirection);
 
@@ -326,6 +350,88 @@ public class PlayerHealth : MonoBehaviour
 
         spriteRenderer.color = Color.white;
         flashRoutine = null;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  HURT AUDIO
+    // ═══════════════════════════════════════════════════════════════════════
+
+    private void SetupHurtAudio()
+    {
+        // Own AudioSource so it never interferes with other player sounds.
+        hurtSource = gameObject.AddComponent<AudioSource>();
+        hurtSource.playOnAwake  = false;
+        hurtSource.loop         = false;
+        hurtSource.spatialBlend = 0f;   // 2D, same as the rest of the project
+        hurtSource.dopplerLevel = 0f;
+        if (hurtMixerGroup != null) hurtSource.outputAudioMixerGroup = hurtMixerGroup;
+    }
+
+    private void PlayHurtSound(bool lethal)
+    {
+        if (hurtSource == null)
+        {
+            if (logHurtSound) Debug.LogWarning("[HurtSound] No AudioSource - hurt sound skipped.");
+            return;
+        }
+
+        // Killing blow: death sound if one is set, otherwise the normal hurt sound.
+        if (lethal && deathSound != null)
+        {
+            hurtSource.pitch = 1f;
+            hurtSource.PlayOneShot(deathSound, deathVolume);
+            lastHurtSoundTime = Time.unscaledTime;
+            if (logHurtSound) Debug.Log($"[HurtSound] DEATH sound: {deathSound.name}");
+            return;
+        }
+
+        if (hurtSounds == null || hurtSounds.Length == 0)
+        {
+            if (logHurtSound) Debug.LogWarning("[HurtSound] Hurt Sounds list is EMPTY on Player Health - nothing to play.");
+            return;
+        }
+        if (Time.unscaledTime - lastHurtSoundTime < hurtSoundCooldown)
+        {
+            if (logHurtSound) Debug.Log("[HurtSound] skipped (cooldown)");
+            return;
+        }
+
+        AudioClip clip = PickHurtClip();
+        if (clip == null)
+        {
+            if (logHurtSound) Debug.LogWarning("[HurtSound] All Hurt Sounds slots are empty (None) - drag clips into them.");
+            return;
+        }
+
+        // Safe pitch: a 0 pitch would make the sound silent.
+        float lo = Mathf.Min(hurtPitchRange.x, hurtPitchRange.y);
+        float hi = Mathf.Max(hurtPitchRange.x, hurtPitchRange.y);
+        if (hi < 0.1f) { lo = 0.95f; hi = 1.05f; }
+        hurtSource.pitch = Mathf.Max(0.1f, Random.Range(lo, hi));
+
+        float vol = hurtVolume > 0.01f ? hurtVolume : 0.85f;
+        hurtSource.PlayOneShot(clip, vol);
+        lastHurtSoundTime = Time.unscaledTime;
+
+        if (logHurtSound) Debug.Log($"[HurtSound] played: {clip.name} (pitch {hurtSource.pitch:F2}, vol {vol:F2})");
+    }
+
+    // Pure random pick each hit - the same take CAN play twice in a row.
+    // Empty (None) slots are ignored.
+    private AudioClip PickHurtClip()
+    {
+        int valid = 0;
+        foreach (AudioClip c in hurtSounds) if (c != null) valid++;
+        if (valid == 0) return null;
+
+        int pick = Random.Range(0, valid);
+        foreach (AudioClip c in hurtSounds)
+        {
+            if (c == null) continue;
+            if (pick == 0) return c;
+            pick--;
+        }
+        return null;
     }
 
     // ═══════════════════════════════════════════════════════════════════════

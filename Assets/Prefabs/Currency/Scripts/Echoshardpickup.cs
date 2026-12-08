@@ -10,6 +10,14 @@ public class EchoShardPickup : MonoBehaviour
     [Header("Value")]
     public int shardValue = 1;
 
+    [Header("Placement")]
+    [Tooltip("ON for shards you place in the level by hand: they stay exactly where you put them (no drop hop/scatter).\nOFF (default) for enemy drops, which arc out and bounce.")]
+    public bool placedInLevel = false;
+    [Tooltip("Height above the ground used by right-click > 'Snap To Ground'.")]
+    public float groundHoverHeight = 0.6f;
+    [Tooltip("Layer(s) counted as ground for 'Snap To Ground'. Auto-fills to 'Ground' if empty.")]
+    public LayerMask groundLayer;
+
     [Header("Arc Animation")]
     public float arcHeight   = 1.4f;
     public float arcDuration = 0.38f;
@@ -131,9 +139,65 @@ public class EchoShardPickup : MonoBehaviour
         var playerGO = GameObject.FindGameObjectWithTag("Player");
         if (playerGO != null) player = playerGO.transform;
 
+        if (placedInLevel)
+        {
+            // Hand-placed shard: no drop animation, stay exactly where it was put.
+            // A dynamic Rigidbody2D would pull it down with gravity - keep it still.
+            Rigidbody2D body = GetComponent<Rigidbody2D>();
+            if (body != null)
+            {
+                body.bodyType       = RigidbodyType2D.Kinematic;
+                body.linearVelocity = Vector2.zero;
+            }
+
+            landPos = transform.position;
+            settled = true;
+            if (sparkleVFX != null) sparkleVFX.Play();
+            return;
+        }
+
         float scatterX = Random.Range(-1.4f, 1.4f);
         StartCoroutine(ArcRoutine(scatterX));
     }
+
+#if UNITY_EDITOR
+    // Right-click the component header > "Snap To Ground" (works on a multi-selection).
+    // Puts the shard Ground Hover Height above the first ground surface below it.
+    [ContextMenu("Snap To Ground")]
+    private void SnapToGround()
+    {
+        if (groundLayer.value == 0)
+        {
+            int idx = LayerMask.NameToLayer("Ground");
+            if (idx >= 0) groundLayer = 1 << idx;
+        }
+
+        Vector2 origin = (Vector2)transform.position + Vector2.up * 0.5f;
+        RaycastHit2D[] hits = Physics2D.RaycastAll(origin, Vector2.down, 100f, groundLayer);
+        foreach (RaycastHit2D h in hits)
+        {
+            if (h.collider == null || h.collider.isTrigger) continue;
+            if (h.collider.transform.IsChildOf(transform)) continue;
+
+            UnityEditor.Undo.RecordObject(transform, "Snap Shard To Ground");
+            transform.position = new Vector3(transform.position.x,
+                                             h.point.y + groundHoverHeight,
+                                             transform.position.z);
+            Debug.Log($"[EchoShard] {name} snapped {groundHoverHeight:F2} above {h.collider.name}");
+            return;
+        }
+        Debug.LogWarning($"[EchoShard] {name}: no ground found below.");
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        // Shows the pickup range when selected.
+        Gizmos.color = new Color(0.55f, 0.85f, 1f, 0.6f);
+        Gizmos.DrawWireSphere(transform.position, attractRadius);
+        Gizmos.color = new Color(1f, 1f, 1f, 0.9f);
+        Gizmos.DrawWireSphere(transform.position, collectRadius);
+    }
+#endif
 
     // ── lightning arc setup ────────────────────────────────────────────────
 
