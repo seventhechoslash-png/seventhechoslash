@@ -1,5 +1,4 @@
 using UnityEngine;
-using System.Collections;
 
 /// <summary>
 /// Stalker health pool.
@@ -18,17 +17,12 @@ public class StalkerHealth : MonoBehaviour
     [Tooltip("Damage per katana hit. Equal to maxHealth = one-hit kill (original behaviour).")]
     public float katanaDamage = 60f;
 
-    [Header("Hurt Reaction")]
-    public Color hurtFlashColor = Color.red;
-    public float hurtFlashDuration = 0.12f;
-
     [Header("Debug")]
     public bool logDamage = false;
 
     private float currentHealth;
     private bool isDead;
-    private SpriteRenderer sr;
-    private Coroutine flashRoutine;
+    private EnemyHitFlash hitFlash;   // silver hit-marker flash (auto-added)
 
     public float CurrentHealth => currentHealth;
     public bool IsDead => isDead;
@@ -37,9 +31,8 @@ public class StalkerHealth : MonoBehaviour
     {
         currentHealth = maxHealth;
 
-        Transform g = transform.Find("Graphics");
-        if (g != null) sr = g.GetComponent<SpriteRenderer>();
-        if (sr == null) sr = GetComponentInChildren<SpriteRenderer>();
+        hitFlash = GetComponent<EnemyHitFlash>();
+        if (hitFlash == null) hitFlash = gameObject.AddComponent<EnemyHitFlash>();
     }
 
     // Fallback when no cut type provided
@@ -70,20 +63,7 @@ public class StalkerHealth : MonoBehaviour
             return;
         }
 
-        if (sr != null)
-        {
-            if (flashRoutine != null) StopCoroutine(flashRoutine);
-            flashRoutine = StartCoroutine(HurtFlash());
-        }
-    }
-
-    IEnumerator HurtFlash()
-    {
-        Color original = Color.white;
-        sr.color = hurtFlashColor;
-        yield return new WaitForSecondsRealtime(hurtFlashDuration);
-        sr.color = original;
-        flashRoutine = null;
+        if (hitFlash != null) hitFlash.Flash();
     }
 
     private void Die(EnemyDeathEffect.CutType cut)

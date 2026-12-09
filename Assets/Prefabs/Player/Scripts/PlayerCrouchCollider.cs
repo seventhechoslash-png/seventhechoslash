@@ -25,6 +25,9 @@
 //      to keep the crouch pose while something is overhead. Turn it off if
 //      it ever fights with PlayerMovement.
 //    • Never touches gravityScale.
+//    • PlayerMovement asks IsCeilingOverhead() so a slide that would end
+//      under a low ceiling keeps going (squeeze-out) instead of leaving
+//      the player frozen in crouch.
 // ============================================================
 using UnityEngine;
 
@@ -62,6 +65,9 @@ public class PlayerCrouchCollider : MonoBehaviour
     private bool isShrunk;
     private bool forcedLatch;
     private readonly Collider2D[] hitBuf = new Collider2D[8];
+
+    /// <summary>True while the collider is in its crouch/slide size.</summary>
+    public bool IsShrunk => isShrunk;
 
     // ─────────────────────────────────────────────────────────
     private void Awake()
@@ -151,8 +157,17 @@ public class PlayerCrouchCollider : MonoBehaviour
     // ─────────────────────────────────────────────────────────
     //  Is the space between the crouched top and the standing top free?
     // ─────────────────────────────────────────────────────────
-    private bool HasHeadroom()
+    private bool HasHeadroom() => !IsCeilingOverhead(out _);
+
+    /// <summary>
+    /// True if something solid fills the space the player would need to stand up.
+    /// 'ceiling' is the collider found (e.g. the SharpStone).
+    /// </summary>
+    public bool IsCeilingOverhead(out Collider2D ceiling)
     {
+        ceiling = null;
+        if (cap == null) return false;
+
         float bottom   = standingOffset.y - standingSize.y * 0.5f;
         float crouchTop = bottom + crouchSize.y;
         float standTop  = bottom + standingSize.y;
@@ -161,7 +176,7 @@ public class PlayerCrouchCollider : MonoBehaviour
         Vector2 b = transform.TransformPoint(new Vector3(standingOffset.x, standTop,  0f));
 
         float height = Vector2.Distance(a, b) - headroomSkin * 2f;
-        if (height <= 0.01f) return true;
+        if (height <= 0.01f) return false;
 
         float width = standingSize.x * Mathf.Abs(transform.lossyScale.x) * 0.9f;
         Vector2 center = (a + b) * 0.5f;
@@ -176,9 +191,10 @@ public class PlayerCrouchCollider : MonoBehaviour
             Collider2D hit = hitBuf[i];
             if (hit == null) continue;
             if (hit.transform.IsChildOf(transform)) continue;   // ignore the player itself
-            return false;
+            ceiling = hit;
+            return true;
         }
 
-        return true;
+        return false;
     }
 }

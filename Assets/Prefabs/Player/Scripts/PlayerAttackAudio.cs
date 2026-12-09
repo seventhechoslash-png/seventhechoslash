@@ -7,6 +7,8 @@
 //    Hold V                         -> Perfect Charge (loops while held)
 //    Release V after full charge    -> Vertical Attack Charged
 //    Release V early / quick tap    -> Vertical Attack
+//    Full charge + G (stored)       -> Perfect Charge keeps looping
+//    ...then V                      -> Vertical Attack Charged
 //    Guard + parry, then V          -> Vertical Attack Charged   (riposte)
 //    Guard/block, then F            -> Horizontal Attack Charged (counter)
 //    F                              -> Horizontal Attack
@@ -148,7 +150,7 @@ public class PlayerAttackAudio : MonoBehaviour
         wasHorizontal = horizontal;
 
         // ── Charge sound (hold V) ──
-        bool charging = combat.IsChargingVertical;
+        bool charging = combat.IsChargeActive;   // keeps looping while a charge is stored
         if (charging && !wasCharging) chargeBeganAt = Time.unscaledTime;
         if (charging && !chargeSoundOn && !riposteThisAttack &&
             Time.unscaledTime - chargeBeganAt >= chargeSoundDelay)

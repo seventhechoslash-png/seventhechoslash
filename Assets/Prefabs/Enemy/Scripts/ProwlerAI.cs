@@ -30,8 +30,7 @@ public class ProwlerAI : MonoBehaviour
     public float hurtKnockbackForce = 6f;
     [Tooltip("How long the Prowler is stunned after taking a non-fatal hit.")]
     public float hurtStunDuration = 0.35f;
-    public Color hurtFlashColor = Color.red;
-    public float hurtFlashDuration = 0.12f;
+    // Hurt flash is handled by EnemyHitFlash (silver silhouette, auto-added).
 
     [Header("Vertical Limit")]
     [Tooltip("Player must be within this vertical distance of the Prowler sprite to be attacked. Stops attacks when player is on a platform above/below.")]
@@ -59,7 +58,7 @@ public class ProwlerAI : MonoBehaviour
     public LayerMask groundLayer;
 
     private Rigidbody2D rb;
-    private SpriteRenderer sr;
+    private EnemyHitFlash hitFlash;
     private float currentHealth;
     private float knockbackRemaining;
     private bool isDead = false;
@@ -77,8 +76,8 @@ public class ProwlerAI : MonoBehaviour
         currentHealth = maxHealth;
 
         if (graphics == null) graphics = transform.Find("Graphics");
-        if (graphics != null) sr = graphics.GetComponent<SpriteRenderer>();
-        if (sr == null) sr = GetComponentInChildren<SpriteRenderer>();
+        hitFlash = GetComponent<EnemyHitFlash>();
+        if (hitFlash == null) hitFlash = gameObject.AddComponent<EnemyHitFlash>();
         if (animator == null && graphics != null)
             animator = graphics.GetComponent<Animator>();
         if (animator == null)
@@ -366,19 +365,7 @@ public class ProwlerAI : MonoBehaviour
 
         FaceTarget(sourcePosition.x);   // keep facing the player while shoved away
 
-        if (sr != null)
-        {
-            StopCoroutine(nameof(HurtFlash));
-            StartCoroutine(HurtFlash());
-        }
-    }
-
-    private System.Collections.IEnumerator HurtFlash()
-    {
-        Color original = sr.color;
-        sr.color = hurtFlashColor;
-        yield return new WaitForSecondsRealtime(hurtFlashDuration);
-        sr.color = original;
+        if (hitFlash != null) hitFlash.Flash();   // silver hit-marker flash
     }
 
     private void Die(EnemyDeathEffect.CutType cut)

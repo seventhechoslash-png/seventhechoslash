@@ -21,6 +21,11 @@
 //    • READY POP      - at full charge: white-hot flash, scene light, sound.
 //    • Audio (optional) - rising charge hum, ready and release sounds.
 //
+//  STORED CHARGE  (full charge, then G)
+//    • PlayerCombat keeps the charge; this keeps the tint pulse, crackle
+//      and charge hum running at full strength (no tremble by default).
+//    • The next V press arrives as a normal full release -> same strike.
+//
 //  SETUP
 //    1. Add to the Player ROOT (next to PlayerGuard, PlayerCombat,
 //       ElectricAura, ElectricSlashArc, ElectricFlashLight).
@@ -82,6 +87,12 @@ public class ChargedSlashFX : MonoBehaviour
     [Tooltip("Seconds between crackle bursts when fully charged.")]
     public float crackleFastInterval = 0.18f;
     public float crackleBurstDuration = 0.22f;
+
+    [Header("Stored Charge (after G)")]
+    [Tooltip("Keep the body tremble while a charge is stored. Off = calm, steady electricity.")]
+    public bool shakeWhileStored = false;
+    [Tooltip("Seconds between outward crackle bursts while a charge is stored.")]
+    public float storedCrackleInterval = 0.3f;
 
     [Header("Ready Pop (at full charge)")]
     public bool flashWhenReady = true;
@@ -179,21 +190,24 @@ public class ChargedSlashFX : MonoBehaviour
     {
         if (combat == null) return;
 
-        if (!combat.IsChargingVertical)
+        if (!combat.IsChargeActive)
         {
             ready = false;
             return;
         }
 
         float progress = Progress();
+        bool  stored   = combat.HasStoredCharge;
 
-        // Crackle: rare at first, near-continuous at full charge.
+        // Crackle: rare at first, near-continuous at full charge; steady while stored.
         if (crackleRamp && playerAura != null &&
             progress >= crackleStartProgress && Time.unscaledTime >= nextCrackleTime)
         {
             playerAura.Play(transform, crackleBurstDuration);
             float k = Mathf.InverseLerp(crackleStartProgress, 1f, progress);
-            nextCrackleTime = Time.unscaledTime + Mathf.Lerp(crackleSlowInterval, crackleFastInterval, k);
+            nextCrackleTime = Time.unscaledTime + (stored
+                ? storedCrackleInterval
+                : Mathf.Lerp(crackleSlowInterval, crackleFastInterval, k));
         }
 
         // Rising hum.
@@ -209,6 +223,7 @@ public class ChargedSlashFX : MonoBehaviour
 
     private float Progress()
     {
+        if (combat.HasStoredCharge) return 1f;
         return Mathf.Clamp01(combat.VerticalChargeTime / Mathf.Max(0.01f, chargeSeconds));
     }
 
@@ -231,7 +246,7 @@ public class ChargedSlashFX : MonoBehaviour
     // ═════════════════════════════════════════════════════════
     private void LateUpdate()
     {
-        bool charging = combat != null && combat.IsChargingVertical;
+        bool charging = combat != null && combat.IsChargeActive;   // charging or stored
 
         if (charging && !wasCharging) BeginVisuals();
 
@@ -264,7 +279,12 @@ public class ChargedSlashFX : MonoBehaviour
         float progress = Progress();
 
         // ── Tremble ──
-        if (shakeBody && shakeT != null)
+        bool stored = combat.HasStoredCharge;
+        if (stored && !shakeWhileStored && shakeT != null)
+        {
+            shakeT.localPosition = shakeBasePos;   // calm body while the charge is stored
+        }
+        else if (shakeBody && shakeT != null)
         {
             float amp = shakeMaxAmount * Mathf.Pow(progress, Mathf.Max(0.1f, shakeRamp));
             Vector2 r = Random.insideUnitCircle * amp;

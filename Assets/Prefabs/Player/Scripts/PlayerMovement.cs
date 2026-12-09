@@ -4,6 +4,14 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// Handles: movement, jump, dash, ground check, physics, facing.
 /// Reads combat state from PlayerState to know when to lock movement.
+///
+/// LOW-CEILING SQUEEZE (SharpStone gaps etc.)
+///   A slide never ends while something is overhead. If the slide runs out
+///   of time, slows down, or crouch is released under a low ceiling, the
+///   player keeps sliding at squeezeSpeed until there is room to stand.
+///   If the player is ever crouched under a ceiling without sliding (e.g.
+///   after a knockback), a squeeze-slide starts toward the nearest open side.
+///   Requires PlayerCrouchCollider on the same object.
 /// </summary>
 public class PlayerMovement : MonoBehaviour
 {
@@ -66,6 +74,16 @@ public class PlayerMovement : MonoBehaviour
     [Tooltip("After a slide, crouch must be RELEASED before another slide can start.\nStops dash-into-slide chaining while C is held down.")]
     public bool requireCrouchReleaseBeforeNextSlide = true;
 
+    [Header("Low Ceiling Squeeze")]
+    [Tooltip("A slide never stops under a low ceiling (e.g. SharpStone). It keeps sliding until there is room to stand, so the player is never frozen in crouch.")]
+    public bool squeezeOutUnderCeiling = true;
+    [Tooltip("Minimum slide speed while under a ceiling.")]
+    public float squeezeSpeed = 7f;
+    [Tooltip("Safety cap (seconds) for a single squeeze, so a sealed tunnel can never cause an endless slide.")]
+    public float squeezeMaxDuration = 2f;
+    [Tooltip("If the squeeze is blocked (speed ~0) this long, it reverses direction once.")]
+    public float squeezeStallTime = 0.15f;
+
     [Header("Dash Jump")]
     [Tooltip("Dash keeps running through the jump as long as the same direction is held.")]
     public bool dashContinuesThroughJump = true;
@@ -83,6 +101,7 @@ public class PlayerMovement : MonoBehaviour
     private Transform graphics;
     private PlayerInputActions input;
     private PlayerState state;
+    private PlayerCrouchCollider crouchCollider;
 
     // ── Internal movement state ──
     private float lastGroundedTime;
@@ -97,6 +116,10 @@ public class PlayerMovement : MonoBehaviour
     private bool prevLeftHeld = false;
     private float lastRightTapTime = -999f;
     private float lastLeftTapTime = -999f;
+    private float squeezeTime = 0f;       // time spent squeezing in the current slide
+    private float squeezeStallTimer = 0f;
+    private bool  squeezeReversed = false;
+    private bool  squeezeGaveUp = false;  // hit squeezeMaxDuration; wait until the ceiling is gone
 
     // ── Public accessors ──
     public bool IsGrounded          => state.isGrounded;
@@ -113,6 +136,7 @@ public class PlayerMovement : MonoBehaviour
         rb      = GetComponent<Rigidbody2D>();
         capsule = GetComponent<CapsuleCollider2D>();
         state   = GetComponent<PlayerState>();
+        crouchCollider = GetComponent<PlayerCrouchCollider>();
 
         Transform graphicsChild = transform.Find("Graphics");
         graphics = graphicsChild != null
@@ -204,6 +228,7 @@ public class PlayerMovement : MonoBehaviour
 
         TryStartSlideFromCrouch();
         HandleSlide();
+        TrySqueezeOutIfTrapped();
         HandleDash();
         HandleMovement();
         HandleJump();
@@ -326,6 +351,10 @@ public class PlayerMovement : MonoBehaviour
         state.isDashing = false;      // slide replaces the dash
         dashTimeRemaining = 0f;
 
+        squeezeTime       = 0f;
+        squeezeStallTimer = 0f;
+        squeezeReversed   = false;
+
         rb.constraints = RigidbodyConstraints2D.FreezeRotation;
     }
 
@@ -333,18 +362,106 @@ public class PlayerMovement : MonoBehaviour
     {
         if (!state.isSliding) return;
 
-        if (releaseCrouchEndsSlide && !state.crouchHeld) { EndSlide(); return; }
-        if (state.isAttacking || state.isKnocked)        { EndSlide(); return; }
+        // Knockback / attacks always win (PlayerHealth owns X while knocked;
+        // a SharpStone slam hurts + ejects the player through this path).
+        if (state.isAttacking || state.isKnocked) { EndSlide(); return; }
 
-        slideTimeRemaining -= Time.fixedDeltaTime;
+        slideTimeRemaining = Mathf.Max(0f, slideTimeRemaining - Time.fixedDeltaTime);
 
-        if (slideTimeRemaining <= 0f) { EndSlide(); return; }
+        bool wantsToEnd = (releaseCrouchEndsSlide && !state.crouchHeld) || slideTimeRemaining <= 0f;
 
         float t     = 1f - Mathf.Clamp01(slideTimeRemaining / slideMaxDuration);
         float speed = slideStartSpeed * slideFalloff.Evaluate(t);
 
+        // ── Low ceiling: never stop or stand up under it — squeeze through ──
+        if (CeilingOverhead(out _))
+        {
+            squeezeTime += Time.fixedDeltaTime;
+
+            if (squeezeTime > squeezeMaxDuration)   // sealed-tunnel safety
+            {
+                squeezeGaveUp = true;
+                EndSlide();
+                return;
+            }
+
+            if (wantsToEnd || speed < squeezeSpeed)
+            {
+                speed = squeezeSpeed;
+                HandleSqueezeStall();
+            }
+        }
+        else if (wantsToEnd)
+        {
+            EndSlide();
+            return;
+        }
+
         // Direction is LOCKED to slideDirection — input cannot turn you mid-slide.
         rb.linearVelocity = new Vector2(slideDirection * speed, rb.linearVelocity.y);
+        FaceDirection(slideDirection);
+    }
+
+    // Blocked while squeezing (wall at the end of the gap)? Reverse once.
+    private void HandleSqueezeStall()
+    {
+        if (Mathf.Abs(rb.linearVelocity.x - state.groundVelocity.x) < 0.5f)
+        {
+            squeezeStallTimer += Time.fixedDeltaTime;
+            if (squeezeStallTimer >= squeezeStallTime && !squeezeReversed)
+            {
+                slideDirection    = -slideDirection;
+                squeezeReversed   = true;
+                squeezeStallTimer = 0f;
+            }
+        }
+        else squeezeStallTimer = 0f;
+    }
+
+    /// <summary>
+    /// Safety net: crouched under a ceiling but not sliding (e.g. right after a
+    /// knockback or an attack under the stone) -> start a squeeze-slide toward
+    /// the nearest open side instead of sitting frozen in crouch.
+    /// </summary>
+    private void TrySqueezeOutIfTrapped()
+    {
+        if (!squeezeOutUnderCeiling || crouchCollider == null) return;
+        if (state.isSliding || state.isDashing || state.isKnocked || state.isAttacking) return;
+        if (state.isBlocking || state.isCrouchBlocking) return;
+        if (!state.isGrounded || !crouchCollider.IsShrunk) return;
+
+        if (!CeilingOverhead(out Collider2D ceiling))
+        {
+            squeezeGaveUp = false;   // free again: re-arm
+            return;
+        }
+        if (squeezeGaveUp) return;
+
+        // Shortest way out: the side of the ceiling the player is already nearer to.
+        float dir = FacingSign();
+        if (ceiling != null && capsule != null)
+        {
+            float dx = capsule.bounds.center.x - ceiling.bounds.center.x;
+            if (Mathf.Abs(dx) > 0.01f) dir = Mathf.Sign(dx);
+        }
+
+        StartSlide(dir);
+        slideTimeRemaining = 0f;   // pure squeeze: no burst of slide speed, just crawl out
+    }
+
+    private bool CeilingOverhead(out Collider2D ceiling)
+    {
+        ceiling = null;
+        if (!squeezeOutUnderCeiling || crouchCollider == null) return false;
+        return crouchCollider.IsCeilingOverhead(out ceiling);
+    }
+
+    private void FaceDirection(float dir)
+    {
+        if (graphics == null || Mathf.Approximately(dir, 0f)) return;
+        Vector3 s = graphics.localScale;
+        s.x = Mathf.Sign(dir) * Mathf.Abs(s.x);
+        graphics.localScale = s;
     }
 
     private void EndSlide()

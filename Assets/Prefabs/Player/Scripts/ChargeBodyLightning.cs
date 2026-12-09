@@ -12,7 +12,10 @@
 //  trails, plus occasional full-body flashes that snap between two
 //  points on the body. At full charge it is near-continuous.
 //
-//  It only READS PlayerCombat (IsChargingVertical / VerticalChargeTime)
+//  STORED CHARGE: after full charge + G the lightning keeps running at
+//  full strength (PlayerCombat.HasStoredCharge) until V fires it.
+//
+//  It only READS PlayerCombat (IsChargeActive / HasStoredCharge / VerticalChargeTime)
 //  and ChargedSlashFX (chargeSeconds). No other script is changed.
 //
 //  SETUP
@@ -157,14 +160,16 @@ public class ChargeBodyLightning : MonoBehaviour
     {
         if (combat == null || bodyCollider == null) return;
 
-        if (!combat.IsChargingVertical)
+        if (!combat.IsChargeActive)
         {
             if (runners.Count > 0) { runners.Clear(); HideAll(); }
             return;
         }
 
         float chargeSeconds = chargeFX != null ? Mathf.Max(0.01f, chargeFX.chargeSeconds) : 4f;
-        float p = Mathf.Clamp01(combat.VerticalChargeTime / chargeSeconds);
+        float p = combat.HasStoredCharge
+            ? 1f                                                         // stored = full strength
+            : Mathf.Clamp01(combat.VerticalChargeTime / chargeSeconds);
         float dt = Time.unscaledDeltaTime;   // keeps running during hit-stop
 
         // ── how many runners for this charge level ──

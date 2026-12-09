@@ -37,6 +37,7 @@ public class DespairAI : MonoBehaviour
     private Transform         graphics;
     private SpriteRenderer    sr;
     private Animator          anim;
+    private EnemyHitFlash     hitFlash;     // silver hit-marker flash (auto-added)
     private AudioSource       staffAudio;   // staff swing / hit sounds (clips come from DespairStaffAudio)
     private Transform         player;
     private Collider2D        playerCol;
@@ -178,6 +179,9 @@ public class DespairAI : MonoBehaviour
             anim     = g.GetComponent<Animator>();
         }
         else Debug.LogError("[DespairAI] No 'Graphics' child found.");
+
+        hitFlash = GetComponent<EnemyHitFlash>();
+        if (hitFlash == null) hitFlash = gameObject.AddComponent<EnemyHitFlash>();
 
         GameObject p = GameObject.FindGameObjectWithTag("Player");
         if (p != null)
@@ -532,7 +536,9 @@ public class DespairAI : MonoBehaviour
         rb.linearVelocity  = new Vector2(kbDir * knockbackForce, rb.linearVelocity.y);
         knockbackRemaining = knockbackDuration;
 
-        if (currentHealth <= 0f) Die();
+        if (currentHealth <= 0f) { Die(); return; }
+
+        if (hitFlash != null) hitFlash.Flash();   // only real damage flashes — blocked hits don't
     }
 
     // Called for PARRY counters only. Skips the block roll — always lands.
@@ -568,7 +574,9 @@ public class DespairAI : MonoBehaviour
             if (playParryKnockbackAnim) anim.SetTrigger(AnimKnockback);
         }
 
-        if (currentHealth <= 0f) Die();
+        if (currentHealth <= 0f) { Die(); return; }
+
+        if (hitFlash != null) hitFlash.Flash();
     }
 
     // ─────────────────────────────────────────────────────────

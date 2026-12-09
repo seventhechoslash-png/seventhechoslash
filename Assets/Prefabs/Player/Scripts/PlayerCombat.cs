@@ -17,6 +17,16 @@ using UnityEngine.InputSystem;
 ///   The hold is cancelled (animator speed restored) if the player blocks,
 ///   is hit/knocked, or the animator leaves the vertical attack state, so the
 ///   animator can never be left frozen.
+///
+/// STORED CHARGE  (full charge + G)
+///   Holding V until FULLY charged, then pressing G, cancels the strike but
+///   STORES the charge: the body electricity keeps running (ChargedSlashFX,
+///   ChargeBodyLightning, PlayerAttackAudio read HasStoredCharge / IsChargeActive).
+///   The next V press fires the vertical slash + the parry-style lightning
+///   strike (delivered as VerticalChargeEnded(fullHeldTime, released: true),
+///   so every listener treats it exactly like a fully charged release).
+///   Pressing V while still holding G drops the guard and fires.
+///   A partial charge + G cancels as before (nothing stored).
 /// </summary>
 public class PlayerCombat : MonoBehaviour
 {
@@ -30,10 +40,19 @@ public class PlayerCombat : MonoBehaviour
     [Tooltip("Normalized time (0-1) of the pose held while V is held.\n0 = the very first frame. Raise it to hold a later wind-up pose.")]
     [Range(0f, 0.6f)] public float verticalAttackHoldFrameTime = 0.08f;
 
+    [Header("Stored Charge (full charge + G, release with V)")]
+    [Tooltip("Full charge + G stores the charge instead of losing it. Next V press fires the strike.")]
+    public bool allowStoredCharge = true;
+    [Tooltip("Taking a hit (knockback) drains the stored charge.")]
+    public bool loseStoredChargeWhenHit = false;
+    [Tooltip("Seconds a stored charge lasts. 0 = until V is pressed.")]
+    public float storedChargeMaxSeconds = 0f;
+
     // ── Components ──
     private Animator animator;
     private PlayerInputActions input;
     private PlayerState state;
+    private ChargedSlashFX chargeFX;   // read for chargeSeconds (what counts as "full")
 
     // ── Internal input flags ──
     private bool attackPressed;
@@ -43,6 +62,11 @@ public class PlayerCombat : MonoBehaviour
     // ── Vertical charge ──
     private bool  verticalCharging;
     private float verticalChargeStartTime;
+
+    // ── Stored charge ──
+    private bool  chargeStored;
+    private float storedHeldSeconds;   // how long V was held when it was stored (>= full)
+    private float storedAtTime;
 
     /// <summary>
     /// Fired when a vertical charge ends. Args: seconds held (real time), and
@@ -58,10 +82,20 @@ public class PlayerCombat : MonoBehaviour
     public float VerticalChargeTime =>
         verticalCharging ? Time.unscaledTime - verticalChargeStartTime : 0f;
 
+    /// <summary>True while a full charge is stored (after G), waiting for V.</summary>
+    public bool HasStoredCharge => chargeStored;
+
+    /// <summary>Charging OR stored: the body electricity should be running.</summary>
+    public bool IsChargeActive => verticalCharging || chargeStored;
+
+    /// <summary>Fired the moment a full charge is stored by pressing G.</summary>
+    public event System.Action VerticalChargeStored;
+
     private void Awake()
     {
         state    = GetComponent<PlayerState>();
         input    = new PlayerInputActions();
+        chargeFX = GetComponent<ChargedSlashFX>();
 
         animator = GetComponent<Animator>();
         if (animator == null)
@@ -101,6 +135,7 @@ public class PlayerCombat : MonoBehaviour
 
         // Never leave the animator frozen (e.g. if the player dies mid-charge).
         EndVerticalCharge();
+        CancelStoredCharge();
         if (animator != null) animator.speed = 1f;
     }
 
@@ -124,6 +159,7 @@ public class PlayerCombat : MonoBehaviour
     {
         UpdateBlockState();
         UpdateVerticalCharge();
+        UpdateStoredCharge();
     }
 
     private void FixedUpdate()
@@ -212,6 +248,80 @@ public class PlayerCombat : MonoBehaviour
             EndVerticalCharge(!verticalAttackHeld && !interrupted);
     }
 
+    // ═════════════════════════════════════════════════════════
+    //  STORED CHARGE
+    // ═════════════════════════════════════════════════════════
+
+    private bool IsChargeFull()
+    {
+        float full = chargeFX != null ? chargeFX.chargeSeconds : 4f;
+        return verticalCharging && VerticalChargeTime >= full;
+    }
+
+    // Full charge + G: stop the charge pose WITHOUT firing, keep the energy.
+    private void StoreCharge()
+    {
+        storedHeldSeconds = Time.unscaledTime - verticalChargeStartTime;
+        storedAtTime      = Time.unscaledTime;
+
+        // Leave the charge pose exactly like the normal G-cancel does,
+        // but do NOT raise VerticalChargeEnded (no strike, keep the hum).
+        verticalCharging              = false;
+        state.isVerticalAttackHolding = false;
+        if (animator != null) animator.speed = 1f;
+
+        chargeStored = true;
+        VerticalChargeStored?.Invoke();
+    }
+
+    // Next V press: play the slash and release the stored strike.
+    private void FireStoredCharge()
+    {
+        chargeStored = false;
+
+        // V while still guarding: the strike breaks out of the guard.
+        if (blockHeld)
+        {
+            blockHeld              = false;
+            state.isBlocking       = false;
+            state.isCrouchBlocking = false;
+        }
+
+        if (animator != null)
+        {
+            animator.ResetTrigger(attackTrigger);
+            animator.ResetTrigger(verticalAttackTrigger);
+            animator.speed = 1f;
+            animator.Play(verticalAttackStateName, 0, verticalAttackHoldFrameTime);   // slash plays out (hitbox events fire)
+            animator.Update(0f);   // apply now so state checks see the slash this frame
+        }
+
+        state.isVerticalAttacking = true;
+        state.isAttacking         = true;
+
+        // Same signal as a fully charged release -> ChargedSlashFX fires the
+        // parry-style strike + damage, PlayerAttackAudio plays "Vertical Attack Charged".
+        VerticalChargeEnded?.Invoke(storedHeldSeconds, true);
+    }
+
+    // Drain the stored charge without striking.
+    private void CancelStoredCharge()
+    {
+        if (!chargeStored) return;
+        chargeStored = false;
+        VerticalChargeEnded?.Invoke(storedHeldSeconds, false);
+    }
+
+    private void UpdateStoredCharge()
+    {
+        if (!chargeStored) return;
+
+        if (loseStoredChargeWhenHit && state.isKnocked) { CancelStoredCharge(); return; }
+
+        if (storedChargeMaxSeconds > 0f && Time.unscaledTime - storedAtTime >= storedChargeMaxSeconds)
+            CancelStoredCharge();
+    }
+
     private void HandleAttack()
     {
         if (animator == null) return;
@@ -245,8 +355,10 @@ public class PlayerCombat : MonoBehaviour
     {
         blockHeld = true;
 
-        // Blocking cancels a held charge immediately.
-        EndVerticalCharge();
+        // Full charge + G = store it (strike cancelled, electricity stays).
+        // Anything less = cancel the charge as before.
+        if (allowStoredCharge && IsChargeFull()) StoreCharge();
+        else EndVerticalCharge();
 
         if (state.isDashing)
             state.isDashing = false;
@@ -273,6 +385,15 @@ public class PlayerCombat : MonoBehaviour
         verticalAttackHeld = true;
 
         if (animator == null) return;
+
+        // A stored charge fires on the next V press (even while guarding).
+        if (chargeStored)
+        {
+            if (state.isAttacking && !state.isBlocking && !state.isCrouchBlocking) return;   // mid-swing: wait
+            FireStoredCharge();
+            return;
+        }
+
         if (state.isBlocking || state.isCrouchBlocking) return;
         if (state.isAttacking || verticalCharging) return;
 
