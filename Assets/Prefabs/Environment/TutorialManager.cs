@@ -6,6 +6,8 @@
 //  FLOW (each card shows once, in this order where the level allows)
 //    1. MOVEMENT   - on start. [A][D] move, [C] crouch, [SPACE] jump.
 //                    Each line greys out as the player does it.
+//    1b. ECHO SHARDS - first Echo Shard on screen and in range, after the
+//                    MOVEMENT card has finished -> PAUSE. Explains the currency.
 //    2. GUARD      - first Stalker on screen and in range -> PAUSE.
 //                    Hold [G] to continue. Then an ATTACK hint ([F] / [V])
 //                    that greys out as the player tries each slash.
@@ -77,6 +79,8 @@ public class TutorialManager : MonoBehaviour
     public float despairDetectRange = 14f;
     [Tooltip("Ignore enemies this close to the screen edge (0-0.3 of the screen).")]
     [Range(0f, 0.3f)] public float viewportMargin = 0.06f;
+    [Tooltip("The first Echo Shard must be on screen AND within this distance of the player.")]
+    public float shardDetectRange = 10f;
     [Tooltip("The first Crushing Rock must be on screen AND within this distance of the player.")]
     public float crusherDetectRange = 16f;
     [Header("Charged Strike Trigger")]
@@ -94,6 +98,7 @@ public class TutorialManager : MonoBehaviour
     public bool pauseOnDespair = true;
     public bool pauseOnCharge  = true;
     public bool pauseOnSlide   = true;
+    public bool pauseOnShards  = true;
     [Tooltip("Pause all game audio while a card has the game paused.")]
     public bool pauseAudio = true;
     public ContinueInput continueInput = ContinueInput.HoldGuard;
@@ -173,8 +178,9 @@ public class TutorialManager : MonoBehaviour
     private const string StepCharge  = "charge";
     private const string StepDash    = "dash";
     private const string StepSlide   = "slide";
+    private const string StepShards  = "shards";
     private static readonly string[] AllSteps =
-        { StepIntro, StepStalker, StepDespair, StepDash, StepSlide, StepCharge };
+        { StepIntro, StepShards, StepStalker, StepDespair, StepDash, StepSlide, StepCharge };
     private const string PrefsPrefix = "SE_Tutorial_";
 
     // ─────────────────────────────────────────────────────────
@@ -195,6 +201,7 @@ public class TutorialManager : MonoBehaviour
     private StalkerAI[] stalkers = new StalkerAI[0];
     private DespairAI[] despairs = new DespairAI[0];
     private SharpStoneCrusher[] crushers = new SharpStoneCrusher[0];
+    private EchoShardPickup[]   shards   = new EchoShardPickup[0];
     private readonly Dictionary<Component, Renderer> rendererCache = new Dictionary<Component, Renderer>();
     private readonly HashSet<DespairAI> despairsSeenAlive = new HashSet<DespairAI>();
     private readonly List<DespairAI>    despairDeadBuffer = new List<DespairAI>();
@@ -308,6 +315,8 @@ public class TutorialManager : MonoBehaviour
         refreshTimer -= 0.1f;
         if (refreshTimer <= 0f) RefreshEnemyCaches();
 
+        // Wait until the MOVEMENT card is finished so it isn't cut short.
+        if (!Handled(StepShards) && done.Contains(StepIntro) && AnyShardInView()) Enqueue(StepShards);
         if (!Handled(StepStalker) && AnyStalkerInView()) Enqueue(StepStalker);
         if (!Handled(StepDespair) && AnyDespairInView()) Enqueue(StepDespair);
         if (!Handled(StepSlide) && AnyCrusherInView()) Enqueue(StepSlide);
@@ -363,6 +372,7 @@ public class TutorialManager : MonoBehaviour
                     case StepCharge:  yield return ChargeStep();  break;
                     case StepDash:    yield return DashStep();    break;
                     case StepSlide:   yield return SlideStep();   break;
+                    case StepShards:  yield return ShardsStep();  break;
                 }
 
                 Complete(current);
@@ -437,6 +447,17 @@ public class TutorialManager : MonoBehaviour
         }
 
         yield return HideCard();
+    }
+
+    // ── 1b. ECHO SHARDS (first shard seen) ──────────────────
+    private IEnumerator ShardsStep()
+    {
+        yield return PausedCard("ECHO SHARDS", new[]
+        {
+            "Echo Shards are crystallised fragments of power, and the currency of this world.",
+            "Collect them to strengthen your health and attack power.",
+            "Fallen enemies leave them behind, and some lie hidden in places that are hard to reach."
+        }, pauseOnShards);
     }
 
     // ── 2. GUARD (first Stalker) + ATTACK hint ───────────────
@@ -736,6 +757,7 @@ public class TutorialManager : MonoBehaviour
         stalkers = FindObjectsByType<StalkerAI>(FindObjectsInactive.Exclude);
         despairs = FindObjectsByType<DespairAI>(FindObjectsInactive.Exclude);
         crushers = FindObjectsByType<SharpStoneCrusher>(FindObjectsInactive.Exclude);
+        shards   = FindObjectsByType<EchoShardPickup>(FindObjectsInactive.Exclude);
     }
 
     private bool AnyStalkerInView()
@@ -754,6 +776,18 @@ public class TutorialManager : MonoBehaviour
     {
         foreach (DespairAI d in despairs)
             if (d != null && d.isActiveAndEnabled && InView(d, despairDetectRange)) return true;
+        return false;
+    }
+
+    private bool AnyShardInView()
+    {
+        foreach (EchoShardPickup s in shards)
+        {
+            if (s == null || !s.isActiveAndEnabled) continue;
+            SpriteRenderer sr = s.GetComponentInChildren<SpriteRenderer>();
+            if (sr != null && !sr.enabled) continue;   // already collected / hidden
+            if (InView(s, shardDetectRange)) return true;
+        }
         return false;
     }
 

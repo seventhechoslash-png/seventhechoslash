@@ -7120,6 +7120,7 @@ GameObject:
   - component: {fileID: 484635985}
   - component: {fileID: 484635984}
   - component: {fileID: 484635983}
+  - component: {fileID: 484635987}
   m_Layer: 0
   m_Name: ProwlerF (3)
   m_TagString: Untagged
@@ -7306,6 +7307,25 @@ Rigidbody2D:
   m_SleepingMode: 1
   m_CollisionDetection: 1
   m_Constraints: 4
+--- !u!114 &484635987
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 484635981}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c82e15285102a9047bcea578a4507fa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyDropper
+  echoShardPrefab: {fileID: 214315511366596435, guid: 68822f24ece049645aff4e53f53fb822, type: 3}
+  minShards: 1
+  maxShards: 2
+  dropSpread: 0.8
+  vestigePrefab: {fileID: 0}
+  vestigeDropChance: 0
+  vestigeCount: 1
 --- !u!1 &491016695
 GameObject:
   m_ObjectHideFlags: 0
@@ -7621,6 +7641,7 @@ GameObject:
   - component: {fileID: 511363168}
   - component: {fileID: 511363167}
   - component: {fileID: 511363166}
+  - component: {fileID: 511363171}
   m_Layer: 0
   m_Name: ProwlerF
   m_TagString: Untagged
@@ -7807,6 +7828,25 @@ Transform:
   - {fileID: 1389656404}
   m_Father: {fileID: 264314842}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &511363171
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 511363165}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c82e15285102a9047bcea578a4507fa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyDropper
+  echoShardPrefab: {fileID: 214315511366596435, guid: 68822f24ece049645aff4e53f53fb822, type: 3}
+  minShards: 1
+  maxShards: 2
+  dropSpread: 0.8
+  vestigePrefab: {fileID: 0}
+  vestigeDropChance: 0
+  vestigeCount: 1
 --- !u!1 &519420028
 GameObject:
   m_ObjectHideFlags: 0
@@ -7941,7 +7981,7 @@ Transform:
   m_GameObject: {fileID: 519420028}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -260.2, y: -133.96402, z: -10}
+  m_LocalPosition: {x: -283.6, y: -96.164, z: -10}
   m_LocalScale: {x: 0.6, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -9160,6 +9200,7 @@ GameObject:
   - component: {fileID: 622019382}
   - component: {fileID: 622019381}
   - component: {fileID: 622019380}
+  - component: {fileID: 622019384}
   m_Layer: 0
   m_Name: Stalker (5)
   m_TagString: Untagged
@@ -9332,6 +9373,25 @@ MonoBehaviour:
   soundBlastTime: 2
   stopBeamAtGuard: 1
   guardSnapSpeed: 30
+--- !u!114 &622019384
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 622019378}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c82e15285102a9047bcea578a4507fa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyDropper
+  echoShardPrefab: {fileID: 214315511366596435, guid: 68822f24ece049645aff4e53f53fb822, type: 3}
+  minShards: 1
+  maxShards: 2
+  dropSpread: 0.8
+  vestigePrefab: {fileID: 0}
+  vestigeDropChance: 0
+  vestigeCount: 1
 --- !u!1 &639098115
 GameObject:
   m_ObjectHideFlags: 0
@@ -10236,6 +10296,7 @@ GameObject:
   - component: {fileID: 714665091}
   - component: {fileID: 714665090}
   - component: {fileID: 714665089}
+  - component: {fileID: 714665093}
   m_Layer: 0
   m_Name: Stalker (2)
   m_TagString: Untagged
@@ -10408,6 +10469,25 @@ MonoBehaviour:
   soundBlastTime: 2
   stopBeamAtGuard: 1
   guardSnapSpeed: 30
+--- !u!114 &714665093
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 714665087}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c82e15285102a9047bcea578a4507fa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyDropper
+  echoShardPrefab: {fileID: 214315511366596435, guid: 68822f24ece049645aff4e53f53fb822, type: 3}
+  minShards: 1
+  maxShards: 2
+  dropSpread: 0.8
+  vestigePrefab: {fileID: 0}
+  vestigeDropChance: 0
+  vestigeCount: 1
 --- !u!1 &716023737
 GameObject:
   m_ObjectHideFlags: 0
@@ -10709,6 +10789,7 @@ GameObject:
   - component: {fileID: 759732198}
   - component: {fileID: 759732197}
   - component: {fileID: 759732196}
+  - component: {fileID: 759732200}
   m_Layer: 0
   m_Name: Stalker (1)
   m_TagString: Untagged
@@ -10881,6 +10962,25 @@ MonoBehaviour:
   soundBlastTime: 2
   stopBeamAtGuard: 1
   guardSnapSpeed: 30
+--- !u!114 &759732200
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 759732194}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c82e15285102a9047bcea578a4507fa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyDropper
+  echoShardPrefab: {fileID: 214315511366596435, guid: 68822f24ece049645aff4e53f53fb822, type: 3}
+  minShards: 1
+  maxShards: 2
+  dropSpread: 0.8
+  vestigePrefab: {fileID: 0}
+  vestigeDropChance: 0
+  vestigeCount: 1
 --- !u!1 &771660637 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 214315511366596435, guid: 68822f24ece049645aff4e53f53fb822, type: 3}
@@ -12145,6 +12245,7 @@ GameObject:
   - component: {fileID: 869529401}
   - component: {fileID: 869529400}
   - component: {fileID: 869529399}
+  - component: {fileID: 869529403}
   m_Layer: 0
   m_Name: Stalker (4)
   m_TagString: Untagged
@@ -12317,6 +12418,25 @@ MonoBehaviour:
   soundBlastTime: 2
   stopBeamAtGuard: 1
   guardSnapSpeed: 30
+--- !u!114 &869529403
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 869529397}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c82e15285102a9047bcea578a4507fa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyDropper
+  echoShardPrefab: {fileID: 214315511366596435, guid: 68822f24ece049645aff4e53f53fb822, type: 3}
+  minShards: 1
+  maxShards: 2
+  dropSpread: 0.8
+  vestigePrefab: {fileID: 0}
+  vestigeDropChance: 0
+  vestigeCount: 1
 --- !u!1 &870547781
 GameObject:
   m_ObjectHideFlags: 0
@@ -13113,6 +13233,7 @@ GameObject:
   - component: {fileID: 891183610}
   - component: {fileID: 891183609}
   - component: {fileID: 891183608}
+  - component: {fileID: 891183612}
   m_Layer: 0
   m_Name: Stalker (3)
   m_TagString: Untagged
@@ -13285,6 +13406,25 @@ MonoBehaviour:
   soundBlastTime: 2
   stopBeamAtGuard: 1
   guardSnapSpeed: 30
+--- !u!114 &891183612
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 891183606}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c82e15285102a9047bcea578a4507fa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyDropper
+  echoShardPrefab: {fileID: 214315511366596435, guid: 68822f24ece049645aff4e53f53fb822, type: 3}
+  minShards: 1
+  maxShards: 2
+  dropSpread: 0.8
+  vestigePrefab: {fileID: 0}
+  vestigeDropChance: 0
+  vestigeCount: 1
 --- !u!1001 &893917994
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -13459,6 +13599,188 @@ SpriteRenderer:
   m_FlipY: 0
   m_DrawMode: 2
   m_Size: {x: 157.56122, y: 116.3236}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_SpriteSortPoint: 0
+--- !u!1 &905081642
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 905081645}
+  - component: {fileID: 905081644}
+  - component: {fileID: 905081643}
+  - component: {fileID: 905081647}
+  - component: {fileID: 905081646}
+  m_Layer: 0
+  m_Name: Checkpoint_01
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &905081643
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 905081642}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 49957e3a4d941614b8d97f07dd66df9a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Checkpoint
+  order: 1
+  spawnPoint: {fileID: 0}
+  animator: {fileID: 0}
+  activateTrigger: Activate
+  litIdleState: Idle
+  activatedVisual: {fileID: 0}
+  activateSound: {fileID: 0}
+  activateVolume: 0.8
+--- !u!61 &905081644
+BoxCollider2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 905081642}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Density: 1
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_ForceSendLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_ForceReceiveLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_ContactCaptureLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_CallbackLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_IsTrigger: 1
+  m_UsedByEffector: 0
+  m_CompositeOperation: 0
+  m_CompositeOrder: 0
+  m_Offset: {x: 0, y: 3.3946762}
+  m_SpriteTilingProperty:
+    border: {x: 0, y: 0, z: 0, w: 0}
+    pivot: {x: 0.5, y: 0.5}
+    oldSize: {x: 2.4568965, y: 4.7413793}
+    newSize: {x: 1.14, y: 2.2}
+    adaptiveTilingThreshold: 0.5
+    drawMode: 0
+    adaptiveTiling: 0
+  m_AutoTiling: 0
+  m_Size: {x: 1, y: 10.315628}
+  m_EdgeRadius: 0
+--- !u!4 &905081645
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 905081642}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -60.2, y: -68.45, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!95 &905081646
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 905081642}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 65df5ed969448ee438f97cbdd8625e0e, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!212 &905081647
+SpriteRenderer:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 905081642}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 0
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 1
+  m_MaskInteraction: 0
+  m_Sprite: {fileID: -7555230910100296769, guid: c0465b7f24f991c4f92216007040ecf2, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 1.14, y: 2.2}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
@@ -14456,7 +14778,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 946687365}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f479c0247c322f94687dd164e029864f, type: 3}
   m_Name: 
@@ -14470,6 +14792,7 @@ MonoBehaviour:
   stalkerDetectRange: 14
   despairDetectRange: 14
   viewportMargin: 0.06
+  shardDetectRange: 10
   crusherDetectRange: 16
   chargeTriggerRockNames:
   - TinyRock (14)
@@ -14482,6 +14805,7 @@ MonoBehaviour:
   pauseOnDespair: 1
   pauseOnCharge: 1
   pauseOnSlide: 1
+  pauseOnShards: 1
   pauseAudio: 1
   continueInput: 0
   continueHoldSeconds: 0.4
@@ -16748,6 +17072,9 @@ GameObject:
   - component: {fileID: 1143491720}
   - component: {fileID: 1143491721}
   - component: {fileID: 1143491722}
+  - component: {fileID: 1143491723}
+  - component: {fileID: 1143491724}
+  - component: {fileID: 1143491725}
   m_Layer: 9
   m_Name: Player
   m_TagString: Player
@@ -16764,7 +17091,7 @@ Transform:
   m_GameObject: {fileID: 1143491691}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -260.2, y: -140.3, z: 0}
+  m_LocalPosition: {x: -283.6, y: -102.5, z: 0}
   m_LocalScale: {x: 1.1137476, y: 1.1836817, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -16995,7 +17322,7 @@ MonoBehaviour:
   hurtVolume: 1
   hurtPitchRange: {x: 0.95, y: 1.05}
   hurtSoundCooldown: 0.15
-  deathSound: {fileID: 0}
+  deathSound: {fileID: 8300000, guid: 5639e57bdc84be5479419bdc35cf6c5f, type: 3}
   deathVolume: 1
   hurtMixerGroup: {fileID: 0}
   logHurtSound: 1
@@ -17464,7 +17791,7 @@ MonoBehaviour:
   chargeSeconds: 2.5
   fireOnRelease: 1
   useParryDamage: 0
-  customDamage: 75
+  customDamage: 150
   strikeRange: 6
   strikeHeight: 5
   shakeBody: 1
@@ -17587,6 +17914,103 @@ MonoBehaviour:
   pitchRange: {x: 0.95, y: 1.05}
   mixerGroup: {fileID: 0}
   logEvents: 0
+--- !u!114 &1143491723
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1143491691}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 23f70dfe7c529514699468d822bb6970, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerDeathSequence
+  slowMotionScale: 0.3
+  fallScreenDelay: 0.3
+  deathStateName: Death
+  maxWaitForAnimation: 4
+  holdAfterAnimation: 0.15
+  deathMomentTint: 0.15
+  finalTint: 0.55
+  tintFadeDuration: 1.6
+  tintColor: {r: 0.45, g: 0.02, b: 0.03, a: 1}
+  vignetteStrength: 0.6
+  titleText: THE ECHO FADES
+  checkpointLabel: Restart from checkpoint
+  beginningLabel: Restart from beginning
+  quitLabel: Quit
+  quitConfirmLabel: Press again to quit
+  font: {fileID: 0}
+  titleFontSize: 84
+  subtitleFontSize: 30
+  titleCharacterSpacing: 18
+  titleColor: {r: 0.93, g: 0.88, b: 0.84, a: 1}
+  subtitleColor: {r: 0.8, g: 0.74, b: 0.7, a: 1}
+  keyColor: {r: 1, g: 0.78, b: 0.55, a: 1}
+  titleDelay: 0.2
+  titleFadeDuration: 1.2
+  subtitleDelay: 0.8
+  checkpointKey: 36
+  beginningKey: 20
+  quitKey: 21
+  allowGamepad: 1
+  restartInputDelay: 0.5
+  quitConfirmWindow: 3
+  beginningSceneName: 
+  spawnAtCheckpoint: 1
+  pauseAllAudioOnDeath: 1
+  slowAudioPitch: 1
+  slowAudioPitchValue: 0.75
+--- !u!114 &1143491724
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1143491691}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a7bda81202faa1b458385d33c109eb83, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerFallDeath
+  normalJumpHeight: 4
+  fallMultiplier: 4
+  autoMeasureJump: 1
+  minRiseToCount: 1
+  logJumpHeight: 1
+  logFallDeath: 1
+--- !u!114 &1143491725
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1143491691}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ae8e5a5d9c29cc4383bcdb3023267a1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerCheckpointFX
+  origin: {fileID: 0}
+  originOffset: {x: 0, y: -0.3}
+  lightColor: {r: 0.55, g: 0.92, b: 1, a: 1}
+  coreColor: {r: 0.92, g: 0.99, b: 1, a: 1}
+  fxMaterial: {fileID: 0}
+  ringMaxSize: 6
+  ringDuration: 0.55
+  echoRingDelay: 0.12
+  echoRingStrength: 0.5
+  coreMaxSize: 2.2
+  coreDuration: 0.4
+  moteCount: 10
+  moteDistance: 2.2
+  moteDuration: 0.6
+  flashPlayer: 1
+  playerFlashDuration: 0.3
+  sound: {fileID: 0}
+  volume: 0.8
+  orderAbovePlayer: 5
 --- !u!1 &1149431346
 GameObject:
   m_ObjectHideFlags: 0
@@ -19474,7 +19898,7 @@ Transform:
   m_GameObject: {fileID: 1290960523}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -260.2, y: -133.96402, z: -10}
+  m_LocalPosition: {x: -283.6, y: -96.16401, z: -10}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -20012,6 +20436,7 @@ GameObject:
   - component: {fileID: 1351102009}
   - component: {fileID: 1351102008}
   - component: {fileID: 1351102007}
+  - component: {fileID: 1351102011}
   m_Layer: 0
   m_Name: ProwlerF (1)
   m_TagString: Untagged
@@ -20198,6 +20623,25 @@ Rigidbody2D:
   m_SleepingMode: 1
   m_CollisionDetection: 1
   m_Constraints: 4
+--- !u!114 &1351102011
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1351102005}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c82e15285102a9047bcea578a4507fa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyDropper
+  echoShardPrefab: {fileID: 214315511366596435, guid: 68822f24ece049645aff4e53f53fb822, type: 3}
+  minShards: 1
+  maxShards: 2
+  dropSpread: 0.8
+  vestigePrefab: {fileID: 0}
+  vestigeDropChance: 0
+  vestigeCount: 1
 --- !u!1 &1376566242
 GameObject:
   m_ObjectHideFlags: 0
@@ -20777,7 +21221,7 @@ Transform:
   m_GameObject: {fileID: 1416077090}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -90.19, y: -10.88, z: 0}
+  m_LocalPosition: {x: -90.19, y: -10.2, z: 0}
   m_LocalScale: {x: -1.4476635, y: 1.1584189, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -20927,7 +21371,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MovingPlatform
   moveType: 1
   moveSpeed: 2
-  moveDistance: 4
+  moveDistance: 6
   circleRadius: 3
   circleSpeed: 1
   diagonalAngleDegrees: 45
@@ -22769,6 +23213,135 @@ SpriteRenderer:
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
+--- !u!1 &1532743223
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1532743225}
+  - component: {fileID: 1532743224}
+  m_Layer: 0
+  m_Name: StageMusic
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!82 &1532743224
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1532743223}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 8300000, guid: ac01bedbedd016843a4ba9e70cbaa2ab, type: 3}
+  m_PlayOnAwake: 1
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+--- !u!4 &1532743225
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1532743223}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -56.55951, y: -49.36168, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1540087964
 GameObject:
   m_ObjectHideFlags: 0
@@ -24009,6 +24582,7 @@ GameObject:
   - component: {fileID: 1599747275}
   - component: {fileID: 1599747274}
   - component: {fileID: 1599747273}
+  - component: {fileID: 1599747277}
   m_Layer: 0
   m_Name: ProwlerF (2)
   m_TagString: Untagged
@@ -24195,6 +24769,25 @@ Rigidbody2D:
   m_SleepingMode: 1
   m_CollisionDetection: 1
   m_Constraints: 4
+--- !u!114 &1599747277
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1599747271}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c82e15285102a9047bcea578a4507fa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyDropper
+  echoShardPrefab: {fileID: 214315511366596435, guid: 68822f24ece049645aff4e53f53fb822, type: 3}
+  minShards: 1
+  maxShards: 2
+  dropSpread: 0.8
+  vestigePrefab: {fileID: 0}
+  vestigeDropChance: 0
+  vestigeCount: 1
 --- !u!1 &1612446828
 GameObject:
   m_ObjectHideFlags: 0
@@ -32042,3 +32635,5 @@ SceneRoots:
   - {fileID: 792356938}
   - {fileID: 668251941}
   - {fileID: 946687367}
+  - {fileID: 905081645}
+  - {fileID: 1532743225}

@@ -89,6 +89,7 @@ public class PlayerHealth : MonoBehaviour
     private PlayerState state;
     private PlayerGuard guard;
     private Transform graphics;
+    private PlayerDeathSequence deathSequence;
 
     // ── Slide state ──
     private float slideTimer;
@@ -118,6 +119,7 @@ public class PlayerHealth : MonoBehaviour
         rb       = GetComponent<Rigidbody2D>();
         state    = GetComponent<PlayerState>();
         guard    = GetComponent<PlayerGuard>();
+        deathSequence = GetComponent<PlayerDeathSequence>();
         animator = GetComponentInChildren<Animator>();
 
         Transform g = transform.Find("Graphics");
@@ -188,7 +190,9 @@ public class PlayerHealth : MonoBehaviour
 
         StartFlash(FlashKind.Hit);
 
-        if (useHitStop && HitStop.Instance != null)
+        // No hit-stop on the killing blow - the death slow-motion takes over.
+        bool lethal = currentHealth <= 0;
+        if (useHitStop && HitStop.Instance != null && !lethal)
             HitStop.Instance.Freeze(hitFreezeDuration);
 
         if (CameraShake.Instance != null)
@@ -199,6 +203,29 @@ public class PlayerHealth : MonoBehaviour
 
         if (currentHealth <= 0)
             Die();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  PIT / FALL DEATH — called by KillZone
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Instant death from falling into a pit. Ignores guard, knockback
+    /// invulnerability and remaining health.
+    /// </summary>
+    public void KillByFall()
+    {
+        if (isDead) return;
+
+        currentHealth = 0;
+        Debug.Log("Player FELL — instant death");
+
+        PlayHurtSound(true);   // death sound if set, otherwise a hurt sound
+
+        if (HealthUI.Instance != null)
+            HealthUI.Instance.UpdateHealth(currentHealth, maxHealth);
+
+        Die(fellIntoPit: true);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -364,6 +391,9 @@ public class PlayerHealth : MonoBehaviour
         hurtSource.loop         = false;
         hurtSource.spatialBlend = 0f;   // 2D, same as the rest of the project
         hurtSource.dopplerLevel = 0f;
+        // The death screen pauses all audio (AudioListener.pause). Let this source
+        // keep playing so the death sound always finishes, even on a fast pit death.
+        hurtSource.ignoreListenerPause = true;
         if (hurtMixerGroup != null) hurtSource.outputAudioMixerGroup = hurtMixerGroup;
     }
 
@@ -438,7 +468,7 @@ public class PlayerHealth : MonoBehaviour
     //  DEATH
     // ═══════════════════════════════════════════════════════════════════════
 
-    void Die()
+    void Die(bool fellIntoPit = false)
     {
         if (isDead) return;
         isDead = true;
@@ -455,11 +485,18 @@ public class PlayerHealth : MonoBehaviour
         PlayerCombat combat = GetComponent<PlayerCombat>();
         if (combat != null) combat.enabled = false;
 
-        if (rb != null)
+        // On a pit fall keep the falling velocity so the body keeps dropping out of frame.
+        if (rb != null && !fellIntoPit)
         {
             rb.linearVelocity = Vector2.zero;
             rb.gravityScale   = 3f;
             rb.constraints    = RigidbodyConstraints2D.FreezeRotation;
         }
+
+        // Slow-mo -> death anim -> pause -> red screen -> restart prompt.
+        if (deathSequence != null)
+            deathSequence.Begin(fellIntoPit);
+        else
+            Debug.LogWarning("[PlayerHealth] No PlayerDeathSequence on the Player - add it for the death screen.");
     }
 }
